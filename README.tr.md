@@ -1,0 +1,174 @@
+# BudsSwitch
+
+Galaxy Buds kulaklığın Samsung olmayan bir Windows bilgisayarla telefon arasında kendiliğinden geçmesini sağlar;
+pili, durumu ve kulaklığın kendi ayarlarını görev çubuğuna getirir.
+
+[English](README.md)
+
+<p align="center">
+  <img src="docs/images/settings-noise-dark.png" width="760" alt="Ayar penceresi: solda kulaklıklar ve pil seviyeleri, sağda gürültü denetimi modları ve ayarları">
+</p>
+
+## Neden
+
+Samsung, Otomatik geçişi yalnız kendi telefon, tablet ve bilgisayarlarında açıyor. Kulaklık, bağlanan her cihaz
+için bir işaret tutuyor; işaret yoksa ikinci cihaz bağlanınca ilkini düşürüyor. BudsSwitch bu işareti kulaklık
+her bağlandığında bilgisayar adına yazar; ses, elle yeniden bağlanmaya gerek kalmadan telefonla bilgisayar
+arasında geçer.
+
+Proje bu tek mesajla başladı. Bilgisayar kulaklığın tanıdığı bir cihaz olunca pili görmek ve gürültü denetimini
+oradan değiştirmek de gerekti; küçük bir tepsi uygulamasına böyle dönüştü.
+
+## Ne yapar
+
+- **Otomatik geçiş.** İşareti her bağlantıda yeniden yazar (kulaklık onu saklamıyor).
+- **Araya girmeyen bildirimler.** Kulaklık bağlanınca bir kart, ses bu bilgisayara geçince bir şerit, bir
+  kulaklığın pili %15'in altına inince bir uyarı. Klavye odağını almazlar, tam ekran uygulamanın üstüne çıkmazlar
+  ve ekran görüntüsünün dışında tutulurlar.
+- **Tepsi panosu.** Her kulaklığın ve kutunun pili, neyin şarj olduğu, her kulaklığın nerede olduğu (takılı,
+  takılı değil, kutuda), sesin hangi cihazda olduğu ve gürültü denetimi.
+- **Kulaklık ayarları.** Gürültü denetimi, ortam sesi, ekolayzer, ses dengesi, dokunma denetimleri, arama
+  seçenekleri, kulaklığımı bul ve kulağa oturma testi kendi penceresinde. Seçtiğin değer hemen görünür ve yanında
+  küçük bir halka döner; kulaklık onaylayınca halka onay işaretine dönüşür, üç saniye içinde yanıt gelmezse değer
+  eskisine döner.
+- **Geçmiş.** Bağlanmalar, kopmalar ve ses geçişleri gün gün; uygulamanın kendi günlüğünden okunur.
+- **Küçük.** Yaklaşık 2 MB'lık tek bir dosya; kurulacak çalışma zamanı, arayüz çatısı ya da paket yok. Hiçbir
+  şeyi belirli aralıklarla yoklamaz: bir Bluetooth cihazı bağlanınca ya da kopunca Windows uygulamayı uyandırır.
+- **Türkçe ve İngilizce.**
+
+<p align="center">
+  <img src="docs/images/panel-dark.png" width="300" alt="İki kulaklık kutuda şarj olurken tepsi panosu">
+  &nbsp;&nbsp;
+  <img src="docs/images/card-connected-dark.png" width="300" alt="Kulaklık bağlanınca çıkan kart">
+</p>
+
+## Durum
+
+Kişisel bir proje; yalnız tek bir düzende kullanıldı ve ölçüldü:
+
+| | |
+|---|---|
+| Kulaklık | Galaxy Buds2 Pro |
+| Telefon | Galaxy S24 FE |
+| Bilgisayar | Windows 11, bir Realtek RTL8852AE Bluetooth kartı |
+
+Başka hiçbir şeyle denenmedi. Uygulama kulaklığı eşleşmiş adındaki "Buds" sözcüğünden tanır; başka modelleri de
+görür, ama ayarlar yalnız durum mesajı Buds2 Pro düzenindeyse sunulur. Başka modellerden gelen bildirimlere
+açığım.
+
+Her şey gerçek kulaklıkta doğrulanmadı. Hangi mesajın kulaklıkta değiştirilip geri geldiğinin görüldüğü, hangisinin
+yalnız sınamalarda koştuğu [docs/PROTOCOL.md](docs/PROTOCOL.md) dosyasında tek tek yazıyor (İngilizce).
+
+## Kurulum
+
+1. Kulaklığı Windows'un Bluetooth ayarlarından bilgisayarla eşleştir.
+2. Telefonda kulaklık ayarlarındaki **Otomatik geçiş** ve **Kesintisiz kulaklık bağlantısı** açık olsun.
+3. `BudsSwitch.exe` dosyasını derle ([Derleme](#derleme)) ya da varsa Releases sayfasından al, kalıcı bir klasöre
+   koy ve çalıştır. İlk açılışta Windows ile başlamak isteyip istemediğini sorar.
+4. Samsung'un Windows için "Galaxy Buds" uygulaması çalışıyorsa kapat: ayarların gittiği kanalı o tutar. Otomatik
+   geçiş ve bildirimler iki durumda da çalışır; kanal yoksa pano gürültü modunu yalnız gösterir, ayarlar, kutu
+   pili ve şarj işareti çıkmaz.
+
+Kaldırmak için: panoda "Windows ile başlat"ı kapat ve Çıkış'ı seç; sonra dosyayı, `%LOCALAPPDATA%\BudsSwitch`
+klasörünü ve `HKCU\Software\BudsSwitch` kayıt anahtarını sil.
+
+## Kullanım
+
+| Ne zaman | Ne görürsün |
+|---|---|
+| Kulaklık bilgisayara bağlandı | Ekranın altında bir kart: ad, iki kulaklık, pil seviyeleri |
+| Ses telefondan bilgisayara geçti | Aynı yerde kısa bir şerit |
+| Bir kulaklığın pili %15'in altına indi | Aynı şerit, kırmızı; bağlantı başına bir kez |
+| Tepsi simgesine tıkladın | Pano: piller, kutu, şarj, kulaklıkların yeri, gürültü denetimi; ayarları ve geçmişi açan satırlar |
+| Tepsi simgesine klavyeyle geldin | Aynı seçenekler Windows'un kendi menüsüyle; bütün kulaklık ayarları alt menülerde |
+
+Tepsi simgesi kulaklık yokken soluk bir çerçeve, bağlıyken ve ses başka cihazdayken çerçeve, ses bu
+bilgisayardayken doludur; bir kulaklığın pili %15'in altındaysa kırmızı, bir şey şarj oluyorsa yeşil nokta alır.
+
+Ayar penceresinde Tab ve ok tuşları denetimler arasında gezer, Enter ya da boşluk basar, Esc kapatır.
+
+## Kulaklığa ne gönderir
+
+Otomatik geçiş kanalında iki mesaj: biri işareti yazar, öbürü kulaklıktan o anki değerlerini ister ve hiçbir şeyi
+değiştirmez.
+
+```
+FC 0B 00 01 43 04 03 04 00 00 0B 02 1E AF CC
+FC 06 00 01 44 00 02 9B 97 CC
+```
+
+Ayar kanalında yalnız tıkladığın ayar, arama sesi ve oturma testi; her biri kulaklığın okuduğu uzunlukta. Gerisi
+kodda reddedilir (`SettingsChannel.MaySend`). Uygulama fabrika ayarına döndürme, yeniden başlatma, eşleştirme
+modu, yazılım güncelleme ve hata ayıklama komutlarını hiçbir zaman göndermez; arama sesini yalnız iki kulaklık da
+kulakta olmadığını bildirmişse başlatır.
+
+## Gizlilik
+
+Uygulamada ağ kodu yok; yalnız Windows'la ve Bluetooth üzerinden kulaklıkla konuşur. Günlüğü bilgisayardaki bir
+metin dosyasıdır: `%LOCALAPPDATA%\BudsSwitch\budsswitch.log`, 1 MB'ı geçince eski yarısı silinir. İçinde bağlantı
+saatleri, kulaklığın Windows'taki adı, pil seviyeleri, kulaklığın durum mesajları ve bu bilgisayarın ve Windows'un
+bağlantısını bildirdiği her cihazın Bluetooth adresinin son iki baytı vardır. Kulaklığın otomatik geçiş kanalında
+gönderdiği iki bayttan uzun değerlerin (ad, adres, seri numarası) yalnız uzunluğu yazılır. Günlüğü bir kayda
+eklemeden önce gözden geçir.
+
+## Bilinen sınırlar
+
+- Kulaklık yalnız adından tanınır. Windows'ta adı değiştirilip içinden "Buds" çıkarılırsa bulunmaz.
+- Telefon menzilden çıkıp geri gelince kulaklığa kendiliğinden bağlanmayabilir.
+- Bluetooth kartı bir kopmayı Windows'a bildirmezse uygulama da fark edemez: kulaklığa yoklama paketi göndermez.
+  Bir kez görüldü; Bluetooth'u kapatıp açmak düzeltti.
+- Ayarlar gönderildi ve onaylandı, ama her birinin kulakta nasıl duyulduğu denetlenmedi.
+- Ayar kanalı açıkken sesin telefona geçişi, aramalar ve toplantılar ölçülmedi.
+- Pencereleri uygulama kendisi çizer; ekran okuyucu içeriklerini okuyamaz. Her seçenek tepsi simgesinin klavye
+  menüsünde de vardır ve o menü Windows'un kendi menüsüdür. Ekran Okuyucusu'yla denenmedi.
+- Kaydırıcılar tıklanır ya da ok tuşlarıyla adım adım gider; tutup sürüklenmez.
+- Yüksek karşıtlık temalarının renkleri çizilen resimlerde denetlendi, tema açıkken ekranda denenmedi.
+- Kulaklığı yeniden adlandırma, oyun modu, 360 ses ve baş takibi yok.
+
+## Derleme
+
+.NET 10 SDK ve Visual Studio'nun "C++ ile masaüstü geliştirme" iş yükü gerekir (Native AOT bağlayıcıyı oradan alır).
+
+```powershell
+dotnet publish -c Release -o publish
+publish\BudsSwitch.exe --selftest
+```
+
+Bağlama adımı `vswhere.exe` hatası verirse önce `C:\Program Files (x86)\Microsoft Visual Studio\Installer`
+klasörünü `PATH`'e ekle.
+
+`--selftest`, çerçeve ayrıştırıcıları gerçek kulaklıktan yakalanmış mesajlarla, Windows yapılarının boyutlarını
+başlık dosyalarındaki değerlerle, ayar modelini, her ayar sayfasının yerleşimini, hareket eğrilerini ve renklerin
+karşıtlık oranlarını sınar.
+
+Arayüz üzerinde çalışırken iki kip daha işe yarar; ikisi de kulaklığa hiçbir şey göndermez:
+
+```powershell
+publish\BudsSwitch.exe --demo settings                              # ayar penceresi, örnek bir kulaklıkla
+publish\BudsSwitch.exe --render settings dark english page 3 out.png  # bir sayfanın resmi
+```
+
+Kartlar ekran görüntüsüne girmez; bu dosyadaki resimler de `--render` ile alındı.
+
+## Nasıl çalışır
+
+İki kanal, mesajlar, durum mesajının düzeni ve gerçek kulaklıkta ölçülenler [docs/PROTOCOL.md](docs/PROTOCOL.md)
+dosyasında (İngilizce).
+
+## Teşekkür
+
+Otomatik geçiş işaretinin ne olduğu ve hangi mesajla yazıldığı
+[GalaxyBudsClient #729](https://github.com/timschneeb/GalaxyBudsClient/pull/729) çalışmasından geliyor. Özellik
+numaraları, ayar mesajları ve durum mesajının düzeni
+[GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient)'in kaynağından okundu. Ondan kod alınmadı;
+BudsSwitch, onun belgelediği protokole göre sıfırdan yazıldı.
+
+Samsung ve Galaxy Buds, Samsung Electronics'in markalarıdır. Bu proje Samsung ile bağlantılı değildir ve Samsung
+tarafından desteklenmez. Kulaklığınla, üreticisinin desteklemediği yollarla konuşur; kullanım riski sana aittir.
+
+## Lisans
+
+Telif hakkı (C) 2026 Furkan IŞIKAY
+
+BudsSwitch, [GNU Affero Genel Kamu Lisansı sürüm 3](LICENSE) ile sunulan özgür bir yazılımdır. Hiçbir garanti
+verilmez.
