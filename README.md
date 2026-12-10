@@ -66,11 +66,20 @@ what was changed on them and seen to come back, and what only ran in tests.
 
 1. Pair the earbuds with the PC in the Windows Bluetooth settings.
 2. On the phone, keep **Auto switch** and **Seamless earbud connection** on in the earbuds' settings.
-3. Build `BudsSwitch.exe` (see [Build](#build)), or take it from the Releases page if there is one, put it in a
-   folder where it can stay, and run it. The first run asks whether it should start with Windows.
+3. Download `BudsSwitch.exe` from the [latest release](https://github.com/furkanisikay/BudsSwitch/releases/latest),
+   put it in a folder where it can stay, and run it. It is one file and needs no .NET installation. The first run
+   asks whether it should start with Windows.
 4. If Samsung's "Galaxy Buds" app for Windows is running, close it: it holds the channel the settings go
    through. Auto switch and the notifications work either way; without that channel the panel only shows the
    noise control mode and has no settings, case battery or charging marks.
+
+The file is not code-signed, so Windows may warn the first time you run it ("Windows protected your PC"): choose
+**More info**, then **Run anyway**. Each release is built on GitHub from the source in this repository; with the
+[GitHub CLI](https://cli.github.com) you can check that before running it:
+
+```powershell
+gh attestation verify BudsSwitch.exe --repo furkanisikay/BudsSwitch
+```
 
 To remove it: turn "Start with Windows" off in the panel and choose Exit, then delete the executable,
 `%LOCALAPPDATA%\BudsSwitch` and the registry key `HKCU\Software\BudsSwitch`.
@@ -135,8 +144,8 @@ You need the .NET 10 SDK and the "Desktop development with C++" workload of Visu
 linker from there).
 
 ```powershell
+dotnet run -c Debug -- --selftest
 dotnet publish -c Release -o publish
-publish\BudsSwitch.exe --selftest
 ```
 
 If linking fails with a `vswhere.exe` error, add `C:\Program Files (x86)\Microsoft Visual Studio\Installer` to
@@ -146,14 +155,22 @@ If linking fails with a `vswhere.exe` error, add `C:\Program Files (x86)\Microso
 structures against their headers, the settings model, the layout of every settings page, the motion curves and
 the contrast ratios of the colors.
 
-Two more modes help when working on the interface. Neither sends anything to the earbuds:
+`--render` helps when working on the interface: it saves a picture of a card, the panel or a settings page with
+sample earbuds, and sends nothing to real ones. The cards are excluded from screen capture, so this is also how
+the pictures in this file were made.
 
 ```powershell
-publish\BudsSwitch.exe --demo settings                              # the settings window with sample earbuds
-publish\BudsSwitch.exe --render settings dark english page 3 out.png  # a picture of one page
+dotnet run -c Debug -- --render settings dark english page 3 out.png
 ```
 
-The cards are excluded from screen capture, so `--render` is also how the pictures in this file were made.
+Both modes exist only in a Debug build. The published program, `publish\BudsSwitch.exe`, has neither.
+
+### Releases
+
+Every push to `main` runs the self-test on GitHub, builds the program and starts it once
+([ci.yml](.github/workflows/ci.yml)). When that passes and `<Version>` in `BudsSwitch.csproj` names a version
+that has no release yet, the same run publishes the release with the executable. So a new release is a change of
+that one number.
 
 ## How it works
 

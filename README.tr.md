@@ -63,11 +63,20 @@ yalnız sınamalarda koştuğu [docs/PROTOCOL.md](docs/PROTOCOL.md) dosyasında 
 
 1. Kulaklığı Windows'un Bluetooth ayarlarından bilgisayarla eşleştir.
 2. Telefonda kulaklık ayarlarındaki **Otomatik geçiş** ve **Kesintisiz kulaklık bağlantısı** açık olsun.
-3. `BudsSwitch.exe` dosyasını derle ([Derleme](#derleme)) ya da varsa Releases sayfasından al, kalıcı bir klasöre
-   koy ve çalıştır. İlk açılışta Windows ile başlamak isteyip istemediğini sorar.
+3. `BudsSwitch.exe` dosyasını [son sürümden](https://github.com/furkanisikay/BudsSwitch/releases/latest) indir,
+   kalıcı bir klasöre koy ve çalıştır. Tek dosyadır, .NET kurulumu istemez. İlk açılışta Windows ile başlamak
+   isteyip istemediğini sorar.
 4. Samsung'un Windows için "Galaxy Buds" uygulaması çalışıyorsa kapat: ayarların gittiği kanalı o tutar. Otomatik
    geçiş ve bildirimler iki durumda da çalışır; kanal yoksa pano gürültü modunu yalnız gösterir, ayarlar, kutu
    pili ve şarj işareti çıkmaz.
+
+Dosya kod imzalı değil; bu yüzden Windows ilk çalıştırmada uyarabilir ("Windows kişisel bilgisayarınızı korudu"):
+**Ek bilgi**'ye, sonra **Yine de çalıştır**'a bas. Her sürüm GitHub'da, bu depodaki kaynaktan derlenir; çalıştırmadan
+önce [GitHub CLI](https://cli.github.com) ile bunu doğrulayabilirsin:
+
+```powershell
+gh attestation verify BudsSwitch.exe --repo furkanisikay/BudsSwitch
+```
 
 Kaldırmak için: panoda "Windows ile başlat"ı kapat ve Çıkış'ı seç; sonra dosyayı, `%LOCALAPPDATA%\BudsSwitch`
 klasörünü ve `HKCU\Software\BudsSwitch` kayıt anahtarını sil.
@@ -130,8 +139,8 @@ eklemeden önce gözden geçir.
 .NET 10 SDK ve Visual Studio'nun "C++ ile masaüstü geliştirme" iş yükü gerekir (Native AOT bağlayıcıyı oradan alır).
 
 ```powershell
+dotnet run -c Debug -- --selftest
 dotnet publish -c Release -o publish
-publish\BudsSwitch.exe --selftest
 ```
 
 Bağlama adımı `vswhere.exe` hatası verirse önce `C:\Program Files (x86)\Microsoft Visual Studio\Installer`
@@ -141,14 +150,22 @@ klasörünü `PATH`'e ekle.
 başlık dosyalarındaki değerlerle, ayar modelini, her ayar sayfasının yerleşimini, hareket eğrilerini ve renklerin
 karşıtlık oranlarını sınar.
 
-Arayüz üzerinde çalışırken iki kip daha işe yarar; ikisi de kulaklığa hiçbir şey göndermez:
+`--render` arayüz üzerinde çalışırken işe yarar: bir kartın, panonun ya da bir ayar sayfasının resmini örnek bir
+kulaklıkla kaydeder, gerçek kulaklığa hiçbir şey göndermez. Kartlar ekran görüntüsüne girmez; bu dosyadaki
+resimler de böyle alındı.
 
 ```powershell
-publish\BudsSwitch.exe --demo settings                              # ayar penceresi, örnek bir kulaklıkla
-publish\BudsSwitch.exe --render settings dark english page 3 out.png  # bir sayfanın resmi
+dotnet run -c Debug -- --render settings dark english page 3 out.png
 ```
 
-Kartlar ekran görüntüsüne girmez; bu dosyadaki resimler de `--render` ile alındı.
+Bu iki kip yalnız Debug derlemesinde vardır. Yayınlanan programda (`publish\BudsSwitch.exe`) ikisi de yoktur.
+
+### Sürümler
+
+`main` dalına yapılan her gönderimde GitHub öz sınamayı koşar, programı derler ve bir kez başlatır
+([ci.yml](.github/workflows/ci.yml)). Bunlar geçerse ve `BudsSwitch.csproj` içindeki `<Version>` henüz
+yayınlanmamış bir sürümü gösteriyorsa aynı koşu sürümü çalıştırılabilir dosyayla birlikte yayınlar. Yani yeni
+sürüm çıkarmak o tek sayıyı değiştirmektir.
 
 ## Nasıl çalışır
 

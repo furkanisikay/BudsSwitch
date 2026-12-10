@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Visual Studio 2026 calls vswhere.exe by name while Native AOT links.
+      - name: Put vswhere on PATH
+        run: Add-Content $env:GITHUB_PATH 'C:\Program Files (x86)\Microsoft Visual Studio\Installer'
+
+      - name: Read the version
+        id: version
+        run: |
+          $version = dotnet msbuild BudsSwitch.csproj -getProperty:Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "unexpected version '$version'" }
+          Add-Content $env:GITHUB_OUTPUT "version=$version"
+
+      # The checks live in the Debug build; the published program has no test modes.
+      - name: Self-test
+        run: dotnet run -c Debug -- --selftest
+
+      - name: Publish
+        run: dotnet publish -c Release -o publish
+
+      # The self-test ran as managed code; this shows that the native program starts and knows its version.
+      - name: Start the published program
+        run: |
+          $log = "$env:LOCALAPPDATA\BudsSwitch\budsswitch.log"
+          $started = "started, version ${{ steps.version.outputs.version }}."
+          $app = Start-Process publish\BudsSwitch.exe -PassThru
+          $found = $false
+          for ($i = 0; $i -lt 30 -and -not $found; $i++) {
+            Start-Sleep -Milliseconds 500
+            $found = try { (Test-Path $log) -and (Select-String -Path $log -SimpleMatch $started -Quiet) } catch { $false }
+          }
+          if (-not $app.HasExited) { $app.Kill() }
+          if (Test-Path $log) { Get-Content $log }
+          if (-not $found) { throw "the program did not log '$started'" }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BudsSwitch
+          path: publish/BudsSwitch.exe
+          if-no-files-found: error
+
+  # Publishes a release when the checks passed on main and <Version> in BudsSwitch.csproj has none yet.
+  release:
+    name: Release
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - name: Look for this version's release
+        id: existing
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG is already released. Change Version in BudsSwitch.csproj to release again." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/download-artifact@v8
+        if: steps.existing.outputs.missing
+        with:
+          name: BudsSwitch
+
+      - uses: actions/attest@v4
+        if: steps.existing.outputs.missing
+        with:
+          subject-path: BudsSwitch.exe
+
+      - name: Publish the release
+        if: steps.existing.outputs.missing
+        run: |
+          sha256sum BudsSwitch.exe > BudsSwitch.exe.sha256
+          gh release create "$TAG" BudsSwitch.exe BudsSwitch.exe.sha256 --target "$GITHUB_SHA" \
+            --title "BudsSwitch ${TAG#v}" --generate-notes --notes-file - <<EOF
+          Download \`BudsSwitch.exe\`, put it in a folder where it can stay, and run it. It is a single file for 64-bit Windows and needs no .NET installation.
+
+          The file is not code-signed, so Windows may warn the first time you run it: choose **More info**, then **Run anyway**. To check that GitHub built it from this source:
+
+              gh attestation verify BudsSwitch.exe --repo $GH_REPO
+          EOF
