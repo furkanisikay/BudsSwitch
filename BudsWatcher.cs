@@ -128,7 +128,7 @@ internal sealed unsafe class BudsWatcher
             lock (session)
                 if (session.Settings is { } known) session.Settings = SettingsChannel.Sent(known, message, payload);
             if (Status is { } shown) SetStatus(shown with { Settings = session.Settings });
-            // ponytail: one timer for everything sent; a setting sent just before another waits that much longer.
+            // One timer for everything sent; a setting sent just before another waits that much longer.
             if (session.Settings is { Pending.Length: > 0 }) SetTimer(_window, ANSWER_TIMER, ANSWER_TIMEOUT_MS, 0);
         }
     }
@@ -158,55 +158,6 @@ internal sealed unsafe class BudsWatcher
         CloseRadio("exit");
         if (_arrivalNotification != 0) UnregisterDeviceNotification(_arrivalNotification);
         _arrivalNotification = 0;
-    }
-
-    /// <summary>
-    /// Opens the earbuds' other serial channel, the one their settings (noise control, touch lock) are
-    /// changed on, for a few seconds and logs how much arrives. It sends nothing. Run next to the app
-    /// ("--listen"), it shows whether the earbuds keep both channels open for one PC.
-    /// </summary>
-    /// <returns>0 when the channel opened.</returns>
-    public static int Listen(int seconds)
-    {
-        byte* wsaData = stackalloc byte[512];
-        WSAStartup(0x0202, wsaData);
-        // Without a radio handle the search covers every radio of the PC.
-        ulong address = new BudsWatcher(0).RefreshCandidates();
-        nint socket = address == 0 ? INVALID_SOCKET : Native.socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM);
-        var target = new SOCKADDR_BTH { AddressFamily = AF_BTH, Address = address, ServiceClassId = SettingsChannel.SERVICE_UUID };
-        if (socket == INVALID_SOCKET || connect(socket, &target, sizeof(SOCKADDR_BTH)) != 0)
-        {
-            Log.Write(address == 0 ? "listen: no connected earbuds" : $"listen: second channel did not open, error {Marshal.GetLastPInvokeError()}");
-            if (socket != INVALID_SOCKET) closesocket(socket);
-            return 1;
-        }
-        Log.Write("listen: second channel open");
-
-        byte* chunk = stackalloc byte[READ_CHUNK_BYTES];
-        long until = Environment.TickCount64 + seconds * 1000L;
-        int total = 0;
-        string end = $"after {seconds} s";
-        for (long wait; (wait = until - Environment.TickCount64) > 0;)
-        {
-            var read = new FD_SET_ONE { Count = 1, Socket = socket };
-            var timeout = new TIMEVAL { Seconds = (int)(wait / 1000), Microseconds = (int)(wait % 1000) * 1000 };
-            if (select(0, &read, null, null, &timeout) == 0) break;
-            int count = recv(socket, chunk, READ_CHUNK_BYTES, 0);
-            if (count <= 0)
-            {
-                end = count == 0 ? "by the earbuds" : $"with error {Marshal.GetLastPInvokeError()}";
-                break;
-            }
-            total += count;
-            // Only the message numbers are logged: the messages themselves hold serial numbers and addresses.
-            var messages = new List<string>();
-            for (int i = 0; i + 4 <= count && chunk[i] == SettingsChannel.FRAME_START; i += ((chunk[i + 1] | (chunk[i + 2] << 8)) & 0x3FF) + 4)
-                messages.Add(chunk[i + 3].ToString("X2"));
-            Log.Write($"{Log.DIAGNOSTIC}listen: {count} bytes, messages {string.Join(' ', messages)}");
-        }
-        closesocket(socket);
-        Log.Write($"listen: second channel closed {end}, {total} bytes received");
-        return 0;
     }
 
     /// <summary>Looks at what is connected right now. Called at start and after events that can hide a connection from us.</summary>
@@ -534,7 +485,7 @@ internal sealed unsafe class BudsWatcher
             var address = new SOCKADDR_BTH { AddressFamily = AF_BTH, Address = session.Address, ServiceClassId = SettingsChannel.SERVICE_UUID };
             if (socket == INVALID_SOCKET || connect(socket, &address, sizeof(SOCKADDR_BTH)) != 0)
             {
-                // ponytail: no second try; 10048 means another program, such as the earbuds' own app, has the channel.
+                // No second try; 10048 means another program, such as the earbuds' own app, has the channel.
                 Log.Write($"{session.Name}: settings channel did not open, error {Marshal.GetLastPInvokeError()}");
                 if (socket != INVALID_SOCKET) closesocket(socket);
                 return;
@@ -705,7 +656,7 @@ internal sealed unsafe class BudsWatcher
                     var places = (properties.PlaceLeft, properties.PlaceRight);
                     NoiseControl? noise = properties.Noise;
                     bool propertyChanged = Smep.ReadProperties(frame, properties);
-                    // ponytail: every frame is listed until it is known which values the earbuds send and what they mean; drop this line then.
+                    // Every frame is listed until it is known which values the earbuds send and what they mean; drop this line then.
                     Log.Write($"{Log.DIAGNOSTIC}{Smep.Describe(frame)}");
                     if (properties.ConnectedDevices != devices)
                         Log.Write($"{session.Name}: connected devices: {properties.ConnectedDevices}");

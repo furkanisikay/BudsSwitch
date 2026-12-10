@@ -67,7 +67,6 @@ internal sealed unsafe class Panel
     // open it; within this time the second half is the same click and must not reopen it.
     private const long SAME_CLICK_MS = 400;
 
-    private readonly Look? _lookOverride;
     private Canvas? _canvas, _plain;
     private PanelRow[] _rows = [];
     private BudsStatus? _status;
@@ -92,10 +91,8 @@ internal sealed unsafe class Panel
     /// </summary>
     public event Action<PanelAction, int, int>? Chosen;
 
-    /// <param name="lookOverride">Forces the colors for the demo; null follows Windows.</param>
-    public Panel(Look? lookOverride = null)
+    public Panel()
     {
-        _lookOverride = lookOverride;
         Handle = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW, WINDOW_CLASS, Program.APP_NAME, WS_POPUP,
             0, 0, 0, 0, 0, 0, GetModuleHandleW(null), 0);
         if (Handle == 0) throw new InvalidOperationException($"could not create the panel window, error {Marshal.GetLastPInvokeError()}");
@@ -399,7 +396,7 @@ internal sealed unsafe class Panel
             _plain = new Canvas(width, height, _scale);
             _canvas = new Canvas(width, height, _scale);
         }
-        Look look = _lookOverride ?? Palette.CurrentLook();
+        Look look = Palette.CurrentLook();
         _plain.Clear();
         Draw(_plain, _status, _rows, look, Palette.Accent(look));
         _canvas!.CopyFrom(_plain);
@@ -435,7 +432,7 @@ internal sealed unsafe class Panel
     {
         if (row == _hovered || !IsOpen || _canvas is null) return;
         _hovered = row;
-        Look look = _lookOverride ?? Palette.CurrentLook();
+        Look look = Palette.CurrentLook();
         _canvas.CopyFrom(_plain!);
         if (row >= 0) DrawHover(_canvas, RowTop(row), look, Palette.For(look));
         Show(0, 0, 255, whole: true);

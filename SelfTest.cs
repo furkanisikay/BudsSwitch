@@ -229,13 +229,13 @@ internal static class SelfTest
         Check("ChoiceAt_EachValueAndBesideThem_IsItsIndexOrNone",
             Panel.ChoiceAt(places, 10) == 0 && Panel.ChoiceAt(places, 49.9f) == 0 && Panel.ChoiceAt(places, 50) == 1 && Panel.ChoiceAt(places, 189) == 2
             && Panel.ChoiceAt(places, 9) == -1 && Panel.ChoiceAt(places, 190) == -1 && Panel.ChoiceAt(places, float.NaN) == -1);
-        PanelRow[] offered = Program.Rows(Program.SAMPLE, autostart: false), plainRows = Program.Rows(Program.SAMPLE with { Settings = null }, autostart: false);
+        PanelRow[] offered = Program.Rows(Preview.SAMPLE, autostart: false), plainRows = Program.Rows(Preview.SAMPLE with { Settings = null }, autostart: false);
         Check("Rows_NoiseCanBeSet_OffersItFirstWithTheReportedMode",
             offered[0] is { Action: PanelAction.Noise, ChoicesOnly: true, Selected: (int)NoiseControl.Ambient } && offered.Length == plainRows.Length + 2
             && plainRows.All(row => row.Action != PanelAction.Noise) && Program.Rows(null, autostart: false).All(row => row.Action != PanelAction.Noise));
         Check("Rows_StatusOfAnUnknownLayout_OffersNoSettingsPage",
             offered[1] is { Action: PanelAction.OpenPage, Id: BudsSetting.PAGE_EARBUDS }
-            && Program.Rows(Program.SAMPLE with { Settings = new BudsSettings(extended) }, autostart: false).All(row => row.Action != PanelAction.OpenPage));
+            && Program.Rows(Preview.SAMPLE with { Settings = new BudsSettings(extended) }, autostart: false).All(row => row.Action != PanelAction.OpenPage));
 
         // The long status message this PC's pair sent on 12-10 12:43:58, both in the open case and the case on its cable.
         byte[] real = Convert.FromHexString("0E0443430100330A0003BF12000047014701000003660101001000020000110201000000000000000000001500000000");
@@ -268,9 +268,9 @@ internal static class SelfTest
             extra[29] == 1 && extra[30] == 0x44 && extra[45] == 1
             && Sends(Named("Extra high ambient sound").Set(extra, 0)) == "130:010202020000 150:00" && SettingsChannel.Read(set, 150, [1]).Extended![45] == 1);
         Check("MayRing_OnlyWhenBothEarbudsAreKnownToBeOutOfTheEars",
-            BudsWatcher.MayRing(Program.SAMPLE with { PlaceLeft = BudsProperties.PLACE_OUT, PlaceRight = BudsProperties.PLACE_IN_OPEN_CASE })
-            && !BudsWatcher.MayRing(Program.SAMPLE with { PlaceLeft = BudsProperties.PLACE_OUT }) && !BudsWatcher.MayRing(null)
-            && !BudsWatcher.MayRing(Program.SAMPLE with { PlaceLeft = null, PlaceRight = BudsProperties.PLACE_OUT }));
+            BudsWatcher.MayRing(Preview.SAMPLE with { PlaceLeft = BudsProperties.PLACE_OUT, PlaceRight = BudsProperties.PLACE_IN_OPEN_CASE })
+            && !BudsWatcher.MayRing(Preview.SAMPLE with { PlaceLeft = BudsProperties.PLACE_OUT }) && !BudsWatcher.MayRing(null)
+            && !BudsWatcher.MayRing(Preview.SAMPLE with { PlaceLeft = null, PlaceRight = BudsProperties.PLACE_OUT }));
         Check("Read_Acknowledgement_ShowsTheSetting", SettingsChannel.Read(set, 66, [149, 0]).Extended![32] == 0 && SettingsChannel.Read(set, 66, [149, 1]) == set);
         BudsSettings ringing = SettingsChannel.Sent(set, SettingsChannel.MSG_FIND_START, []), fitting = SettingsChannel.Sent(set, SettingsChannel.MSG_FIT_TEST, [1]);
         Check("Sent_SearchSoundAndFitTest_LastUntilTheEarbudsEndThem",
@@ -300,12 +300,12 @@ internal static class SelfTest
             && !SettingsChannel.Sent(expired, 134, [1]).Unanswered && !SettingsChannel.Read(expired, 97, real).Unanswered);
         Check("Sent_SettingTheEarbudsNeverAnswer_CountsAsTaken", SettingsChannel.Sent(set, 146, [1, 3]) is { Pending.Length: 0 } held && held.Confirmed![11] == 0x13);
 
-        BudsStatus onTheDesk = Program.SAMPLE with { PlaceLeft = BudsProperties.PLACE_OUT, PlaceRight = BudsProperties.PLACE_OUT };
-        PanelRow[] morePage = Program.Rows(Program.SAMPLE, autostart: false, BudsSetting.PAGE_MORE), morePageOnTheDesk = Program.Rows(onTheDesk, autostart: false, BudsSetting.PAGE_MORE);
+        BudsStatus onTheDesk = Preview.SAMPLE with { PlaceLeft = BudsProperties.PLACE_OUT, PlaceRight = BudsProperties.PLACE_OUT };
+        PanelRow[] morePage = Program.Rows(Preview.SAMPLE, autostart: false, BudsSetting.PAGE_MORE), morePageOnTheDesk = Program.Rows(onTheDesk, autostart: false, BudsSetting.PAGE_MORE);
         Check("Rows_MorePage_OffersTheSearchSoundOnlyOffTheEarAndTheFitTestOnlyOnIt",
             !morePage.Single(row => row.Action == PanelAction.Find).Enabled && morePage.Single(row => row.Action == PanelAction.FitTest).Enabled
             && morePageOnTheDesk.Single(row => row.Action == PanelAction.Find).Enabled && !morePageOnTheDesk.Single(row => row.Action == PanelAction.FitTest).Enabled);
-        PanelRow[] presets = Program.Rows(Program.SAMPLE, autostart: false, BudsSetting.FIRST_VALUES_PAGE + Array.IndexOf(BudsSetting.ALL, equalizer));
+        PanelRow[] presets = Program.Rows(Preview.SAMPLE, autostart: false, BudsSetting.FIRST_VALUES_PAGE + Array.IndexOf(BudsSetting.ALL, equalizer));
         Check("Rows_ValuesOfASetting_MarkTheCurrentOne", presets.Length == 6 && presets.Count(row => row.Checked == true) == 1 && presets[3].Checked == true);
         // The window is drawn by this app, so a screen reader needs every one of these in the menu.
         var inMenu = new HashSet<int>();
@@ -317,14 +317,14 @@ internal static class SelfTest
                 actionsInMenu.Add(row.Action);
                 if (row.Action == PanelAction.Setting) inMenu.Add(row.Id);
                 else if (row.Action == PanelAction.OpenPage && row.Id >= BudsSetting.FIRST_VALUES_PAGE) inMenu.Add(row.Id - BudsSetting.FIRST_VALUES_PAGE);
-                else if (row.Action == PanelAction.OpenPage) Walk(Program.Rows(Program.SAMPLE, autostart: false, row.Id));
+                else if (row.Action == PanelAction.OpenPage) Walk(Program.Rows(Preview.SAMPLE, autostart: false, row.Id));
             }
         }
         Walk(offered);
         Check("Rows_KeyboardMenu_ReachesEverySettingTheSearchSoundAndTheFitTest",
             inMenu.Count == BudsSetting.ALL.Length && actionsInMenu.Contains(PanelAction.Find) && actionsInMenu.Contains(PanelAction.FitTest));
 
-        List<SettingsWindow.Control>[] pages = [.. Enumerable.Range(BudsSetting.PAGE_NOISE, SettingsWindow.PAGE_COUNT).Select(page => SettingsWindow.Lay(new SettingsView(Program.SAMPLE, page)))];
+        List<SettingsWindow.Control>[] pages = [.. Enumerable.Range(BudsSetting.PAGE_NOISE, SettingsWindow.PAGE_COUNT).Select(page => SettingsWindow.Lay(new SettingsView(Preview.SAMPLE, page)))];
         Check("Lay_EveryPage_FitsTheWindowWithNothingOverlapping", pages.All(page =>
             page.All(at => at.X >= 0 && at.Y >= 0 && at.X + at.Width <= SettingsWindow.WIDTH && at.Y + at.Height <= SettingsWindow.HEIGHT)
             && page.All(one => page.All(other => one == other || one.X + one.Width <= other.X || other.X + other.Width <= one.X || one.Y + one.Height <= other.Y || other.Y + other.Height <= one.Y))));
@@ -332,16 +332,16 @@ internal static class SelfTest
             pages.SelectMany(page => page).Where(at => at.Part == SettingsWindow.Part.Setting).Select(at => at.Id).Order().SequenceEqual(Enumerable.Range(0, BudsSetting.ALL.Length)));
         Check("Lay_SettingsNotKnown_LeavesOnlyThePages",
             SettingsWindow.Lay(new SettingsView(null, BudsSetting.PAGE_SOUND)).Count == SettingsWindow.PAGE_COUNT
-            && SettingsWindow.Lay(new SettingsView(Program.SAMPLE with { Settings = new BudsSettings(extended) }, BudsSetting.PAGE_SOUND)).Count == SettingsWindow.PAGE_COUNT);
+            && SettingsWindow.Lay(new SettingsView(Preview.SAMPLE with { Settings = new BudsSettings(extended) }, BudsSetting.PAGE_SOUND)).Count == SettingsWindow.PAGE_COUNT);
         // What the earbuds did on 12-10 13:57 with one of them taken out: the window offers what they will keep.
-        BudsStatus oneOut = Program.SAMPLE with { PlaceRight = BudsProperties.PLACE_OUT }, keeps = oneOut with { Settings = set with { Confirmed = [.. real[..28], 1, .. real[29..]] } };
+        BudsStatus oneOut = Preview.SAMPLE with { PlaceRight = BudsProperties.PLACE_OUT }, keeps = oneOut with { Settings = set with { Confirmed = [.. real[..28], 1, .. real[29..]] } };
         bool[] Modes(BudsStatus status) => [.. SettingsWindow.Lay(new SettingsView(status, BudsSetting.PAGE_NOISE)).Where(at => at.Part == SettingsWindow.Part.Noise).Select(at => at.Enabled)];
         Check("Lay_OneEarbudOutOfTheEar_OffersOnlyOffUnlessTheEarbudsKeepNoiseWithOne",
-            Modes(oneOut).SequenceEqual([true, false, false]) && Modes(keeps).All(enabled => enabled) && Modes(Program.SAMPLE).All(enabled => enabled)
-            && Modes(Program.SAMPLE with { PlaceRight = null }).All(enabled => enabled));
+            Modes(oneOut).SequenceEqual([true, false, false]) && Modes(keeps).All(enabled => enabled) && Modes(Preview.SAMPLE).All(enabled => enabled)
+            && Modes(Preview.SAMPLE with { PlaceRight = null }).All(enabled => enabled));
         using (var canvas = new Canvas(8, 8, 1))
         {
-            var noise = new SettingsView(Program.SAMPLE, BudsSetting.PAGE_NOISE);
+            var noise = new SettingsView(Preview.SAMPLE, BudsSetting.PAGE_NOISE);
             SettingsWindow.Control Found(SettingsView view, Func<SettingsWindow.Control, bool> which) => SettingsWindow.Lay(view).First(which);
             SettingsWindow.Control Of(SettingsView view, string label) => Found(view, at => at.Part == SettingsWindow.Part.Setting && BudsSetting.ALL[at.Id] == Named(label));
             Check("Asked_PageOrNoiseMode_OnlyWhenItIsAnotherOne",
@@ -357,7 +357,7 @@ internal static class SelfTest
                 && SettingsWindow.Asked(canvas, noise, level, float.NaN) is null && SettingsWindow.Asked(canvas, noise, level, level.X + level.Width - 14, 0) == (PanelAction.Setting, 2, level.Id)
                 && SettingsWindow.Asked(canvas, noise, level, level.X + 20) is null);
             Check("Asked_SettingThatDoesNothingNow_AsksNothing", !afterTalk.Enabled && SettingsWindow.Asked(canvas, noise, afterTalk, float.NaN) is null);
-            var more = new SettingsView(Program.SAMPLE, BudsSetting.PAGE_MORE);
+            var more = new SettingsView(Preview.SAMPLE, BudsSetting.PAGE_MORE);
             Check("Asked_SwitchSearchSoundAndFitTest_AskAsThePanelDid",
                 SettingsWindow.Asked(canvas, more, Of(more, "Bixby voice wake-up"), float.NaN) is (PanelAction.Setting, 0, _)
                 && SettingsWindow.Asked(canvas, more, Found(more, at => at.Part == SettingsWindow.Part.Find), float.NaN) is null

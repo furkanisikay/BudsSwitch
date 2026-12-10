@@ -181,7 +181,7 @@ internal sealed unsafe class SettingsWindow
         if (step != 0) picked = setting.Shape == SettingShape.Menu ? current : current + step;
         else if (setting.Shape == SettingShape.Chips)
             picked = float.IsNaN(pointerX) ? (current + 1) % values.Length : Panel.ChoiceAt(Panel.ChoicePlaces(canvas, Names(values), right), pointerX);
-        // ponytail: a click on the track takes the nearest stop; no dragging, the stops are three to five.
+        // A click on the track takes the nearest stop; no dragging, the stops are three to five.
         else if (setting.Shape == SettingShape.Slider && pointerX >= right - TRACK - THUMB)
             picked = (int)MathF.Round(Math.Clamp((pointerX - StopX(right, 0, values.Length)) / (StopX(right, 1, values.Length) - StopX(right, 0, values.Length)), 0, values.Length - 1));
         return picked >= 0 && picked < values.Length && picked != current ? (PanelAction.Setting, picked, control.Id) : null;

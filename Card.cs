@@ -25,8 +25,6 @@ internal sealed unsafe class Card
     private const float TASKBAR_GAP = 14;
 
     private enum Phase { Hidden, Showing, Leaving }
-    private readonly Look? _lookOverride;
-    private readonly bool _noMotion;
     private Canvas? _canvas, _stillPart;
     private (Canvas Left, Canvas Right) _buds;
     private CardContent _content;
@@ -44,17 +42,12 @@ internal sealed unsafe class Card
 
     public nint Handle { get; }
 
-    /// <param name="excludeFromCapture">False only for the demo, so the card can be screenshotted.</param>
-    /// <param name="lookOverride">Forces the colors for the demo; null follows Windows.</param>
-    /// <param name="noMotion">Shows the demo the way it looks with Windows' animation effects turned off.</param>
-    public Card(bool excludeFromCapture = true, Look? lookOverride = null, bool noMotion = false)
+    public Card()
     {
-        _lookOverride = lookOverride;
-        _noMotion = noMotion;
         Handle = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             WINDOW_CLASS, null, WS_POPUP, 0, 0, 0, 0, 0, 0, GetModuleHandleW(null), 0);
         if (Handle == 0) throw new InvalidOperationException($"could not create the card window, error {Marshal.GetLastPInvokeError()}");
-        if (excludeFromCapture && SetWindowDisplayAffinity(Handle, WDA_EXCLUDEFROMCAPTURE) == 0)
+        if (SetWindowDisplayAffinity(Handle, WDA_EXCLUDEFROMCAPTURE) == 0)
             Log.Write($"card could not be excluded from screen capture, error {Marshal.GetLastPInvokeError()}");
     }
 
@@ -93,7 +86,7 @@ internal sealed unsafe class Card
         ulong cyclesBefore, cyclesAfter;
         QueryThreadCycleTime(GetCurrentThread(), &cyclesBefore);
         _shown = Stopwatch.GetTimestamp();
-        Look look = _lookOverride ?? Palette.CurrentLook();
+        Look look = Palette.CurrentLook();
         _content = new CardContent(kind, Texts.CardTitle(kind, status), Texts.CardLine(kind, status), status.BatteryLeft, status.BatteryRight,
             look, Palette.Accent(look));
         _scale = GetDpiForSystem() / 96f;
@@ -115,7 +108,7 @@ internal sealed unsafe class Card
         _cursorAtShow = cursor;
         _hovering = _onScreen = _atRest = false;
         _wholeNext = true;
-        _motionless = _noMotion || !AnimationsEnabled();
+        _motionless = !AnimationsEnabled();
         _phase = Phase.Showing;
         StartHideTimer();
         QueryThreadCycleTime(GetCurrentThread(), &cyclesAfter);

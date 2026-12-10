@@ -24,4 +24,9 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
 
+  <!-- The self-test and the picture renderer are development tools: only a Debug build has them. -->
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="SelfTest.cs;Preview.cs" />
+  </ItemGroup>
+
 </Project>

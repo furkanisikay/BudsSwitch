@@ -84,7 +84,7 @@ internal sealed record BudsSetting(int Page, Words Label, Func<byte[], Words[]>?
 
     /// <summary>
     /// Whether a long status message has the layout this table reads.
-    /// ponytail: Buds2 Pro on the firmware that has every byte below; another model needs its own table.
+    /// Buds2 Pro on the firmware that has every byte below; another model needs its own table.
     /// </summary>
     public static bool Knows(byte[]? extended) => extended is { Length: >= MIN_LENGTH } && extended[0] >= MIN_REVISION
         && (extended[AT_COLOR] | extended[AT_COLOR + 1] << 8) is >= FIRST_BUDS2_PRO_COLOR and <= LAST_BUDS2_PRO_COLOR;
@@ -119,7 +119,7 @@ internal sealed record BudsSetting(int Page, Words Label, Func<byte[], Words[]>?
         List(PAGE_SOUND, new("Ekolayzer", "Equalizer"),
             [new("Normal", "Normal"), new("Bas", "Bass"), new("Yumuşak", "Soft"), new("Dinamik", "Dynamic"), new("Net", "Clear"), new("Tiz", "Treble")],
             [0, 1, 2, 3, 4, 5], e => e[AT_EQUALIZER], (_, value) => [new(SET_EQUALIZER, [value])]) with { Shape = SettingShape.Chips },
-        // ponytail: five steps of the 0 (all left) to 32 (all right) the earbuds take; more stops if anyone needs the steps between.
+        // Five steps of the 0 (all left) to 32 (all right) the earbuds take; more stops if anyone needs the steps between.
         List(PAGE_SOUND, new("Ses dengesi", "Sound balance"),
             [new("Sol", "Left"), new("Hafif sol", "Slightly left"), new("Orta", "Center"), new("Hafif sağ", "Slightly right"), new("Sağ", "Right")],
             [8, 12, 16, 20, 24], e => e[AT_BALANCE], (_, value) => [new(SET_BALANCE, [value])])

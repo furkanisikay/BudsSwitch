@@ -15,6 +15,10 @@ internal static class Preview
     private const uint SAMPLE_ACCENT = 0xFF4C8DFF;
     private const int SHEET_COLUMNS = 3;
     private static readonly BudsStatus LONG_SAMPLE = new("Ayşe'nin Buds2 Pro kulaklığı ®", 63, 9, false);
+    /// <summary>The long status message a real pair sent on 12-10, with the levels and places of the sample.</summary>
+    public static readonly BudsStatus SAMPLE = new("Galaxy Buds2 Pro", 95, 24, true,
+        BudsProperties.PLACE_IN_EAR, BudsProperties.PLACE_IN_EAR, NoiseControl.Ambient,
+        new BudsSettings(Convert.FromHexString("0E045F18010011000003BF12020047014701000003660101001000020000110201000000" + new string('0', 24))));
 
     /// <summary>
     /// Usage: --render connected|switched|low|panel|off|tray [light|dark|contrast] [long] [one] [1x] [#RRGGBB] file.png [moment ...]
@@ -53,7 +57,7 @@ internal static class Preview
             return 0;
         }
 
-        BudsStatus status = args.Contains("long") ? LONG_SAMPLE : Program.SAMPLE;
+        BudsStatus status = args.Contains("long") ? LONG_SAMPLE : SAMPLE;
         string[] moments = args[(fileIndex + 1)..];
         if (moments.Length == 0) moments = [""];
         float scale = args.Contains("1x") ? 1 : moments.Length == 1 ? 2 : 1.25f;

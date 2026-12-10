@@ -160,7 +160,7 @@ was sent and not yet answered.
 | No answer within 3 seconds | The old value again, and "The earbuds did not answer" |
 | A status message arrives while waiting | Still the value that was sent; the message may have been on its way |
 
-The unanswered case was never seen on the real earbuds, only in tests and in `--demo settings unanswered`.
+The unanswered case was never seen on the real earbuds, only in tests.
 
 ### Never sent
 

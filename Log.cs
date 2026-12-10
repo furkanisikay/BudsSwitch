@@ -33,7 +33,7 @@ internal static class Log
                     string[] lines = File.ReadAllLines(FilePath);
                     File.WriteAllLines(FilePath, lines[(lines.Length / 2)..]);
                 }
-                // Shared for writing: "--listen" runs next to the app and writes here too.
+                // Shared, so that a program that has the log open never costs a line.
                 using var writer = new StreamWriter(new FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite));
                 writer.Write($"{DateTime.Now:MM-dd HH:mm:ss} {message}{Environment.NewLine}");
             }

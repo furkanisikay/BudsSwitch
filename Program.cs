@@ -7,11 +7,8 @@ namespace BudsSwitch;
 
 /// <summary>
 /// Entry point and the app's one window, which is never shown: it owns the tray icon and receives
-/// Bluetooth notifications. Other modes: "--selftest" checks the frame parser and the drawing math,
-/// "--demo connected|switched|low|panel|off [light|dark|contrast] [excluded] [still] [update|dismiss|again [ms]]"
-/// shows a card or the panel with sample values, optionally with something happening to a card
-/// after a while, "--demo history" opens the history window on this PC's log, "--render" saves a
-/// picture of one (see <see cref="Preview.Render"/>) and "--listen [seconds]" is <see cref="BudsWatcher.Listen"/>.
+/// Bluetooth notifications. A Debug build has two more modes, which a release build leaves out:
+/// "--selftest" and "--render".
 /// </summary>
 internal static unsafe class Program
 {
@@ -24,21 +21,13 @@ internal static unsafe class Program
     private const string BLUETOOTH_SETTINGS = "ms-settings:bluetooth";
     // Shared with the earlier BudsWatch script: only one program may hold the earbuds' channel.
     private const string MUTEX_NAME = @"Local\BudsWatch";
-    private const uint MSG_TRAY = WM_APP + 20, MSG_FIRST_RUN = WM_APP + 21, MSG_SEND_SETTING = WM_APP + 22;
-    private const nuint DEMO_TIMER = 30, DEMO_ACTION_TIMER = 31;
-    private const uint DEMO_MS = 7000, DEMO_ACTION_MS = 1800, DEMO_ANSWER_MS = 500, DEMO_SILENCE_MS = 3000;
-    private const int LISTEN_SECONDS = 20;
+    private const uint MSG_TRAY = WM_APP + 20, MSG_FIRST_RUN = WM_APP + 21;
     // A right click reaches the tray icon as "button up" and then "context menu"; the menu key sends only the second.
     private const long SAME_CLICK_MS = 1000;
     // A menu item's number: the row's action and 1, then the value picked, then the row's id.
     private const int MENU_CHOICE_SHIFT = 4, MENU_ID_SHIFT = 8, MENU_PART_MASK = 15;
     // "Settings" in Segoe Fluent Icons.
     private const string EARBUD_SETTINGS_GLYPH = "";
-    /// <summary>The long status message this PC's pair sent on 12-10, with the levels and places of the sample.</summary>
-    public static readonly BudsStatus SAMPLE = new("Galaxy Buds2 Pro", 95, 24, true,
-        BudsProperties.PLACE_IN_EAR, BudsProperties.PLACE_IN_EAR, NoiseControl.Ambient,
-        new BudsSettings(Convert.FromHexString("0E045F18010011000003BF12020047014701000003660101001000020000110201000000" + new string('0', 24))));
-
     private static nint _window;
     private static uint _taskbarCreated;
     private static Card? _card;
@@ -48,31 +37,21 @@ internal static unsafe class Program
     private static Tray? _tray;
     private static BudsWatcher? _watcher;
     private static bool _menuOpen;
-    private static string? _demoAction;
-    private static Action? _demoAnswer;
-    private static CardKind _demoKind;
     private static long _rightClickAt = long.MinValue / 2, _menuClosedAt = long.MinValue / 2;
 
     [STAThread]
     private static int Main(string[] args)
     {
+#if DEBUG
         if (args.Contains("--selftest")) return SelfTest.Run();
         if (args.Contains("--render")) return Preview.Render(args);
-        if (args.Contains("--listen")) return BudsWatcher.Listen(int.TryParse(args[^1], out int seconds) ? Math.Clamp(seconds, 1, 60) : LISTEN_SECONDS);
-        // "--setting <message> <payload in hex>" has the running app send the earbuds one settings message, as its panel does.
-        if (args.Length == 3 && args[0] == "--setting" && byte.TryParse(args[1], out byte message) && Convert.FromHexString(args[2]) is { Length: <= sizeof(long) } payload)
-        {
-            long packed = 0;
-            for (int i = 0; i < payload.Length; i++) packed |= (long)payload[i] << (8 * i);
-            return PostMessageW(FindWindowW(WINDOW_CLASS, null), MSG_SEND_SETTING, (nint)(message | (payload.Length << 8)), (nint)packed) != 0 ? 0 : 1;
-        }
+#endif
 
         RegisterWindowClass(WINDOW_CLASS);
         RegisterWindowClass(Card.WINDOW_CLASS);
         RegisterWindowClass(Panel.WINDOW_CLASS);
         RegisterWindowClass(HistoryWindow.WINDOW_CLASS);
         RegisterWindowClass(SettingsWindow.WINDOW_CLASS);
-        if (args.Contains("--demo")) return RunDemo(args);
 
         using var mutex = new Mutex(false, MUTEX_NAME);
         try
@@ -148,84 +127,6 @@ internal static unsafe class Program
         }
     }
 
-    private static int RunDemo(string[] args)
-    {
-        Look? look = args.Contains("light") ? Look.Light : args.Contains("dark") ? Look.Dark : args.Contains("contrast") ? Look.Contrast : null;
-        if (args.Contains("history"))
-        {
-            // The real window on this PC's own log, until it is closed.
-            OpenHistory();
-            _history!.Closed += () => PostQuitMessage(0);
-            RunMessageLoop();
-            return 0;
-        }
-        if (args.Contains("settings"))
-        {
-            // The real window on the sample earbuds; nothing is sent anywhere. They answer after a moment, or never with "unanswered".
-            BudsStatus status = SAMPLE;
-            _settings = new SettingsWindow(status);
-            _settings.Closed += () => PostQuitMessage(0);
-            _settings.Chosen += (action, choice, id) =>
-            {
-                BudsSettings known = status.Settings!;
-                SettingMessage[] sent = action switch
-                {
-                    PanelAction.Noise => [new(BudsSetting.SET_NOISE, [SettingsChannel.NoiseValue((NoiseControl)choice)])],
-                    PanelAction.Setting => MessagesFor(BudsSetting.ALL[id], known.Extended!, choice),
-                    PanelAction.Find => [new(known.Finding ? SettingsChannel.MSG_FIND_STOP : SettingsChannel.MSG_FIND_START, [])],
-                    _ => [new(SettingsChannel.MSG_FIT_TEST, [(byte)(known.Fitting ? 0 : 1)])],
-                };
-                foreach (SettingMessage message in sent) known = SettingsChannel.Sent(known, message.Message, message.Payload);
-                _settings.Refresh(status = status with { Settings = known });
-                bool silent = args.Contains("unanswered");
-                _demoAnswer = () => _settings?.Refresh(status = silent ? status with { Settings = SettingsChannel.Expired(known) } : status with
-                {
-                    Noise = action == PanelAction.Noise ? (NoiseControl)choice : status.Noise,
-                    Settings = known with
-                    {
-                        Confirmed = known.Extended, Pending = [], Fitting = false, Fit = known.Fitting ? (BudsSettings.FIT_GOOD, BudsSettings.FIT_LOOSE) : known.Fit,
-                    },
-                });
-                SetTimer(_settings.Handle, DEMO_ACTION_TIMER, silent ? DEMO_SILENCE_MS : DEMO_ANSWER_MS, 0);
-            };
-            _settings.Show();
-            RunMessageLoop();
-            return 0;
-        }
-        if (args.Contains("panel") || args.Contains("off"))
-        {
-            // The demo panel opens in the corner where the tray is; its switches only flip themselves.
-            _panel = new Panel(look);
-            BudsStatus? status = args.Contains("off") ? null : SAMPLE;
-            PanelRow[] rows = Rows(status, autostart: true);
-            _panel.Chosen += (action, choice, id) =>
-            {
-                if (Array.FindIndex(rows, row => row.Action == action) is >= 0 and var index)
-                {
-                    if (rows[index].On is bool on) rows[index] = rows[index] with { On = !on };
-                    if (rows[index].Choices is not null) rows[index] = rows[index] with { Selected = choice };
-                }
-                _panel.Refresh(status, rows);
-            };
-            SetTimer(_panel.Handle, DEMO_TIMER, DEMO_MS, 0);
-            RECT work;
-            SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-            _panel.Open(status, rows, new POINT { X = work.Right, Y = work.Bottom });
-            RunMessageLoop();
-            return 0;
-        }
-
-        _card = new Card(excludeFromCapture: args.Contains("excluded"), lookOverride: look, noMotion: args.Contains("still"));
-        SetTimer(_card.Handle, DEMO_TIMER, DEMO_MS, 0);
-        _demoAction = args.FirstOrDefault(a => a is "update" or "dismiss" or "again");
-        if (_demoAction is not null)
-            SetTimer(_card.Handle, DEMO_ACTION_TIMER, uint.TryParse(args[^1], out uint delay) ? delay : DEMO_ACTION_MS, 0);
-        _demoKind = args.Contains("connected") ? CardKind.Connected : args.Contains("low") ? CardKind.LowBattery : CardKind.Switched;
-        _card.Show(_demoKind, _demoKind == CardKind.LowBattery ? SAMPLE with { BatteryRight = 9 } : SAMPLE);
-        RunMessageLoop();
-        return 0;
-    }
-
     private static void RegisterWindowClass(string name)
     {
         fixed (char* className = name)
@@ -249,35 +150,10 @@ internal static unsafe class Program
         // An exception must not leave this function: it would end the process.
         try
         {
-            if (message == WM_TIMER && (nuint)wParam == DEMO_TIMER)
-            {
-                PostQuitMessage(0);
-                return 0;
-            }
-            if (_card is not null && window == _card.Handle)
-            {
-                if (message == WM_TIMER && (nuint)wParam == DEMO_ACTION_TIMER)
-                {
-                    KillTimer(window, DEMO_ACTION_TIMER);
-                    if (_demoAction == "update") _card.Notify(BudsEvent.SwitchedToThisPc, SAMPLE);
-                    else if (_demoAction == "dismiss") _card.Dismiss();
-                    else _card.Show(_demoKind, SAMPLE);
-                    return 0;
-                }
-                return _card.WindowProc(message, wParam, lParam);
-            }
+            if (_card is not null && window == _card.Handle) return _card.WindowProc(message, wParam, lParam);
             if (_panel is not null && window == _panel.Handle) return _panel.WindowProc(message, wParam, lParam);
             if (_history is not null && window == _history.Handle) return _history.WindowProc(message, wParam, lParam);
-            if (_settings is not null && window == _settings.Handle)
-            {
-                if (message == WM_TIMER && (nuint)wParam == DEMO_ACTION_TIMER)
-                {
-                    KillTimer(window, DEMO_ACTION_TIMER);
-                    _demoAnswer?.Invoke();
-                    return 0;
-                }
-                return _settings.WindowProc(message, wParam, lParam);
-            }
+            if (_settings is not null && window == _settings.Handle) return _settings.WindowProc(message, wParam, lParam);
             if (window == _window && _watcher is not null) return HandleAppMessage(message, wParam, lParam);
         }
         catch (Exception ex)
@@ -335,11 +211,6 @@ internal static unsafe class Program
 
             case MSG_FIRST_RUN:
                 AskAutostartOnFirstRun();
-                return 0;
-
-            case MSG_SEND_SETTING:
-                long bytes = lParam;
-                _watcher!.SendSetting((byte)wParam, new ReadOnlySpan<byte>(&bytes, (int)(wParam >> 8) & 0xF));
                 return 0;
         }
 

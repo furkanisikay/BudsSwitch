@@ -370,7 +370,6 @@ internal static unsafe partial class Native
     [LibraryImport("user32.dll")] public static partial int TranslateMessage(MSG* message);
     [LibraryImport("user32.dll")] public static partial nint DispatchMessageW(MSG* message);
     [LibraryImport("user32.dll")] public static partial int PostMessageW(nint window, uint message, nint wParam, nint lParam);
-    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string? className, string? windowName);
     [LibraryImport("user32.dll")] public static partial void PostQuitMessage(int exitCode);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessageW(string name);
     [LibraryImport("user32.dll")] public static partial nuint SetTimer(nint window, nuint id, uint milliseconds, nint callback);
