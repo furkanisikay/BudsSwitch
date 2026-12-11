@@ -40,8 +40,12 @@ FC 0B 00 01 43 04 03 04 00 00 0B 02 1E AF CC    write MDE_VERSION with the flag 
 FC 06 00 01 44 00 02 9B 97 CC                    read the current values
 ```
 
-- The first is the whole trick: with the flag at 2 the earbuds keep this device connected next to a phone. They
-  do not keep the value, so it is checked and written on every connection.
+- The first is the whole trick: with the flag at 2 the earbuds keep this device connected next to a phone. The
+  app writes it when a connection reports another value, or reports nothing for four seconds. On 12-11 the
+  earbuds reported 2 before the app had written anything on 5 reconnects, also after another PC had taken them.
+  According to
+  [galaxy-buds-multipoint](https://github.com/id6917824/galaxy-buds-multipoint) the value lives in the earbuds'
+  memory and is gone when they power down; that was not measured here.
 - The second changes nothing. The earbuds report values only when they change, so an app that starts while they
   are already connected has to ask once. The answer came as one message of 258 bytes.
 
@@ -171,7 +175,112 @@ settings in the table above, 157, 160 and 161, each in its exact length, and not
 Not offered at all: renaming the earbuds (needs the connection dropped), game mode (only works with Samsung's
 own audio codec, which Windows does not use), 360 audio, head tracking and the Bixby language.
 
+## Two PCs
+
+Measured on 12-11 with two Windows 11 PCs, both paired with the earbuds and both running the app.
+
+- **Why two PCs get separated, and what keeps them together.** Read from firmware R510XXU0AZD1 (the version
+  these earbuds run): when a second device's audio comes up, the earbuds compare the two devices. A device counts
+  as "special" when its Bluetooth major class is Computer. Two special devices are never kept together; a special
+  one next to an ordinary one is kept when the ordinary one holds a non-zero account selector; two ordinary ones
+  need the same account value. A phone is ordinary, which is why phone + PC works. Message 113 on the settings
+  channel with one byte sets the sender's major class (low five bits; 2 is Phone) for the connection; the same
+  message is the request for the sound, so BudsSwitch sends it only while it is the one connected device. With
+  the Lenovo PC declared a phone and holding the phone's account value, the other PC connected at 11:24:14 and
+  both stayed; a sound played on either PC moved the audio there four times (11:25:22, 11:25:50, 11:35:27,
+  11:35:47) with both still connected, and again between 13:34 and 15:36. Not measured: what message 113 does
+  to a device that is playing.
+- **The class does not survive the case.** After the earbuds had been in the closed case, a PC that connected
+  without sending message 113 again was dropped when the other PC's link came up (13:12). The app therefore
+  writes the account value about four seconds into every connection, without waiting for the earbuds to report
+  anything, and sends the class after it while this PC is the one connected device.
+- **Out of the case the earbuds returned to one PC only.** Three times with both PCs connected before the lid
+  closed (13:23, 16:06, 16:34), each time to the same PC; the other one was not paged within five minutes
+  (16:06). The firmware's reconnect routine was read but does not explain which device it picks. Asked over
+  with the request described below, the second PC joined and both stayed (13:20:59, 13:28:54, 16:33:25,
+  16:34:33).
+- **A phone next to a phone-class PC stayed.** The phone connected at 16:31:34 and both remained until the
+  phone's Bluetooth was turned off 57 seconds later. Sound moving between them was not tried.
+- **The short flag frame clears the account value.** After the app wrote the short frame, both records read
+  zeros again; the app therefore writes the long form after it, with the value it last saw on a device alongside.
+- **Without help they never stayed connected together.** In 9 tries with the phone's Bluetooth off or the phone not connected,
+  the PC that had the earbuds was told "connected devices: 2" and lost its link within about two seconds of the
+  other PC's link coming up. In the 6 tries where the earbuds' raw state messages were captured, the flag read 2
+  for both PCs, so the flag is not what decides it.
+- **With the phone connected as well** (one observation) the new PC took the other PC's place. That the phone
+  stayed is read from the count of connected devices, which was 2 before and after.
+- **An account value alone did not help.** The phone's record in the state message holds a two-byte account value at
+  bytes 19–20; a PC's record has zeros there. Writing the phone's value into both PCs' records, with the long
+  form of MDE_VERSION that galaxy-buds-multipoint documents (`04 03 07 | 00 00 | 0B | version | selector | two
+  bytes`), showed up in both records and changed nothing: the earbuds still left the first PC. The earbuds store
+  the two bytes in the opposite order to the frame. Writing selector 0 and `00 00` put the records back, checked
+  in the state messages. Both PCs were still of the Computer class then, which the rule above never accepts.
+- **What the phone's record has and a PC's does not:** besides the account value, two more bytes at 16–17. They
+  are the id the earbuds broadcast, see [Nearby](#nearby); a PC's record keeps zeros there even after it was
+  given the phone's account value. Which message sets them is not known.
+- **Bringing the earbuds over works.** `KSPROPERTY_ONESHOT_RECONNECT` in `KSPROPSETID_BtAudio`, sent through
+  `IKsControl` to the audio drivers behind the earbuds' endpoints (found by the device name in the endpoint
+  names; the endpoints of a device that is not connected are in the "unplugged" state). Both drivers, A2DP and
+  hands-free, took it every time; that is what was seen on these two PCs, not something the documentation promises
+  for every driver. In 8 requests the link came up within 5 seconds, twice in under one.
+
+## Nearby
+
+Out of their case the earbuds broadcast a Bluetooth LE advertisement that a Samsung phone turns into its
+"connect" popup. While paired earbuds are not connected to the PC, BudsSwitch has Windows listen for it and
+shows a card with a Connect button when the user's own pair turns up. The listening is passive: nothing is
+sent, and the scan response the advertisement offers (where the battery levels are) is never asked for.
+
+The manufacturer data (company 0x0075, 24 bytes), as heard on 12-11 and matched against what firmware
+R510XXU0AZD1 does when it builds it:
+
+| Bytes | Meaning |
+|---|---|
+| 0–1 | `42 09`: this kind of advertisement. Windows filters on these two bytes, so no other Samsung advertisement wakes the app |
+| 9 | top two bits: 1 = connected to something, 3 = in the closed case. From the firmware only: 2 = not connected, 0 = pairing mode |
+| 15 | top bit clear (`3C`): a popup is invited. Set (`BC`): it is not |
+| 16–17 | an id: the same two bytes a phone's record has at 16–17 in the state message |
+
+The app reads nothing else. The firmware has one routine that allows the popup and another that takes it back
+60 seconds after a profile connects. The first is called when Bluetooth comes on and from the handlers for a
+device's audio or hands-free profile disconnecting (under a condition that was not read), not from anything
+about the case or its lid.
+
+- **What was heard** in one four-minute capture (110 advertisements of this kind, all from the one pair, at −40
+  to −74 dBm, never more than 11 seconds apart while the earbuds could be heard): `BC` while worn and connected
+  and while being put into the open case; three more as the lid closed, then silence; `3C` from the first
+  advertisement after the lid opened 24 seconds later, for 57 seconds; `BC` after that.
+- **The rule.** A card when `3C` is heard and the earbuds have not been offered since they last said `BC`, or
+  after 20 seconds without an advertisement. A PC the earbuds have just left counts them as offered, so it needs
+  the silence: a lid closed for less than 20 seconds gets no card there.
+- **Seen on the real earbuds** (12-11, three cards on the PC that was not connected): at 16:33:18 and 16:34:29,
+  after the lid had been closed for about 30 seconds, in the same second as the other PC's link came up or the
+  one after; the button was pressed, the link came up one second later each time, the other PC stayed connected
+  and the app drew the connected card in the same place (read from the log; nobody reported what the screen
+  showed). And at 16:32:42, eleven seconds after a phone connected alongside had turned its Bluetooth off and
+  four seconds before the lid closed on the earbuds, which were on their way into the case. The firmware reading
+  above says it was the phone letting go, not the case; one observation, and the two were not told apart by a
+  measurement. Every button press so far happened with the phone's Bluetooth off: with a phone and another PC
+  connected, the press adds a third device, and which one the earbuds then drop was not measured. What the card
+  shows when the earbuds do not answer was only rendered.
+- **Whose earbuds.** The id is learned from a phone's record in a state message (only from a record that also
+  has an account value) and kept in a file named `owner-id` next to the log; one PC learned it this way at
+  16:31:35, the other was given the value by hand for the test. A PC that was never connected next to the phone
+  shows no card. Earbuds that are not registered to a Samsung account presumably broadcast zeros there, which
+  the app treats as "not known"; not tried.
+- **Cost**, measured on one PC: the executable grew from 1.8 to 3.9 MB with Microsoft's Windows Runtime bindings.
+  Private memory about twenty seconds after start was 4.7 MB without listening and 5.7 MB with it; twenty minutes
+  and three cards later the same process held 9.7 MB, where the build before this feature held 7.3 MB after three
+  hours. How much of that difference is the listening was not separated. Over 30 seconds of listening with
+  advertisements arriving, the process used 0.05 seconds of processor time (one sample). Listening that Windows
+  ends (the adapter going away) is taken up again at the next resync; that path never ran on real hardware.
+
 ## What was not measured
+
+- Which of three devices the earbuds drop when a PC asks for them while the phone has the sound.
+- A request for earbuds that are off, in the closed case or out of range.
+- The Connect card with someone else's Galaxy Buds nearby, over a full-screen app, on Windows 10, and what the
+  listening costs Wi-Fi on an adapter that shares its radio.
 
 - Sound moving to the phone and back, calls and meetings while both channels are open.
 - What happens when Samsung's app is started while BudsSwitch holds the settings channel.

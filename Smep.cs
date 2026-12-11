@@ -3,7 +3,10 @@ namespace BudsSwitch;
 /// <summary>What the earbuds report about this PC in a state frame.</summary>
 /// <param name="AutoSwitchVersion">The auto switch flag the earbuds hold for this PC; 2 means enabled.</param>
 /// <param name="OwnsAudio">Whether the earbuds are currently playing this PC's audio.</param>
-internal readonly record struct HostState(int AutoSwitchVersion, bool OwnsAudio);
+/// <param name="Account">The account value the earbuds hold for this PC; 0 when they hold none.</param>
+/// <param name="OtherAccount">The account value of a device connected alongside; 0 when there is none.</param>
+/// <param name="OwnerId">What that device's record holds next to its account value: the id the earbuds broadcast for phones, see <see cref="Nearby"/>.</param>
+internal readonly record struct HostState(int AutoSwitchVersion, bool OwnsAudio, int Account = 0, int OtherAccount = 0, int OwnerId = 0);
 
 /// <summary>
 /// The earbuds' other serial channel, the one their own app changes settings on: the SMEP frame with
@@ -23,6 +26,13 @@ internal static class SettingsChannel
     /// The earbuds send the stop themselves when they end the sound.
     /// </summary>
     public const byte MSG_FIND_START = 160, MSG_FIND_STOP = 161;
+    /// <summary>
+    /// Tells the earbuds which class of device this is. They never keep two devices of the "computer"
+    /// class connected together, so a PC that wants to stay next to another PC says "phone". Firmware
+    /// R510XXU0AZD1 also treats the message as a request for the sound; sent only while this PC is the
+    /// one connected device. On 12-11 two PCs stayed connected and the sound switched between them.
+    /// </summary>
+    public const byte MSG_DEVICE_CLASS = 113, CLASS_PHONE = 2;
     private const int MAX_PERCENT = 100;
     // One bit each while it charges, in the last byte of the short status message and, from this
     // revision on, at this place in the long one. Seen on 12-10; the case's bit went out when its lid closed.
@@ -243,8 +253,13 @@ internal static class Smep
     private const byte ID_SMEP = 0x01;
     private const byte TYPE_READ_PROPERTY = 0x44;
     private const byte TYPE_NOTIFY_PROPERTY = 0x45;
+    private const byte TYPE_SET = 0x43;
     private const int FIRST_RECORD_OFFSET = 19;
     private const int RECORD_LENGTH = 30;
+    private const int ACCOUNT_OFFSET = 19;
+    private const int OWNER_ID_OFFSET = 16;
+    // The firmware only asks that this is not 0.
+    private const byte ACCOUNT_SELECTOR = 1;
 
     /// <summary>Wraps a message of the given type in a frame.</summary>
     public static byte[] Frame(byte type, ReadOnlySpan<byte> payload) => Build(FRAME_START, FRAME_END, [ID_SMEP, type], payload);
@@ -329,15 +344,35 @@ internal static class Smep
         int frameVersion = frame[11];
         int audioOwnerIndex = frame[12];
         // One 30-byte record per connected device: FF FF FF FF | address tail | index | flag | ...
+        bool listed = false;
+        int otherAccount = 0, ownerId = 0;
         for (int p = FIRST_RECORD_OFFSET; p + 7 < frame.Length && frame[p] == 0xFF && frame[p + 3] == 0xFF; p += RECORD_LENGTH)
         {
-            if (((frame[p + 4] << 8) | frame[p + 5]) != hostAddressTail) continue;
+            int account = p + ACCOUNT_OFFSET + 1 < frame.Length ? (frame[p + ACCOUNT_OFFSET + 1] << 8) | frame[p + ACCOUNT_OFFSET] : 0;
+            if (((frame[p + 4] << 8) | frame[p + 5]) != hostAddressTail)
+            {
+                if (account == 0) continue;
+                otherAccount = account;
+                // A PC that copied a phone's account value has no id (12-11); the last phone's is kept.
+                if (((frame[p + OWNER_ID_OFFSET + 1] << 8) | frame[p + OWNER_ID_OFFSET]) is not 0 and var id) ownerId = id;
+                continue;
+            }
             // The flag counts as set only when both the frame header and this PC's own record say so.
-            state = new HostState(Math.Min(frameVersion, frame[p + 7]), audioOwnerIndex == frame[p + 6]);
-            return true;
+            state = new HostState(Math.Min(frameVersion, frame[p + 7]), audioOwnerIndex == frame[p + 6], account);
+            listed = true;
         }
-        return false;
+        state = state with { OtherAccount = otherAccount, OwnerId = ownerId };
+        return listed;
     }
+
+    /// <summary>
+    /// Enables auto switch like <see cref="EnableAutoSwitchFrame"/> and also gives this PC the account
+    /// value of a device connected alongside. The earbuds keep two devices of the "phone" class
+    /// together only when both hold the same value. Source: reading firmware R510XXU0AZD1.
+    /// </summary>
+    /// <param name="account">A value from <see cref="HostState.OtherAccount"/>.</param>
+    public static byte[] AccountFrame(int account) =>
+        Frame(TYPE_SET, [0x04, 0x03, 0x07, 0x00, 0x00, 0x0B, AUTO_SWITCH_ENABLED, ACCOUNT_SELECTOR, (byte)(account >> 8), (byte)account]);
 
     /// <summary>
     /// Reads a property frame (id, length, value triples) into <paramref name="properties"/>: one the

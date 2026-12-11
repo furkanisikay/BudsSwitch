@@ -96,6 +96,18 @@ internal static class Texts
     public static string HowToConnect => _turkish
         ? "Kulaklığı takın ya da Bluetooth ayarlarından bağlayın"
         : "Put the earbuds in, or connect them in Bluetooth settings";
+    public static string TakeEarbuds => _turkish ? "Kulaklığı bu bilgisayara al" : "Bring earbuds to this PC";
+    public static string Connecting => _turkish ? "Bağlanıyor…" : "Connecting…";
+    public static string TakeAgain => _turkish ? "Yanıt yok, yeniden dene" : "No answer, try again";
+    public static string Connect => _turkish ? "Bağlan" : "Connect";
+    public static string Retry => _turkish ? "Yeniden dene" : "Try again";
+    /// <summary>The second line of the nearby card: where the request its button makes stands.</summary>
+    public static string NearbyLine(TakeState take) => take switch
+    {
+        TakeState.Asking => Connecting,
+        TakeState.NoAnswer => NoAnswer,
+        _ => _turkish ? "Bağlanmaya hazır" : "Ready to connect",
+    };
     public static string StatusHere => _turkish ? "Ses bu bilgisayarda" : "Playing this PC's audio";
     public static string StatusElsewhere => _turkish ? "Ses başka cihazda" : "Audio is on another device";
     public static string BluetoothSettings => _turkish ? "Bluetooth ayarları" : "Bluetooth settings";
@@ -176,7 +188,7 @@ internal static class Texts
 
     public static string CardTitle(CardKind kind, BudsStatus status) => kind switch
     {
-        CardKind.Connected => status.Name,
+        CardKind.Connected or CardKind.Nearby => status.Name,
         CardKind.Switched => SwitchedToThisPc,
         _ => (IsCritical(status.BatteryLeft), IsCritical(status.BatteryRight), _turkish) switch
         {
@@ -195,6 +207,7 @@ internal static class Texts
         CardKind.Connected when IsCritical(status.BatteryLeft) || IsCritical(status.BatteryRight) =>
             _turkish ? "Bağlandı, şarjı az" : "Connected, battery low",
         CardKind.Connected => Connected,
+        CardKind.Nearby => NearbyLine(TakeState.Ready),
         CardKind.Switched => status.Name,
         _ => Levels(status) ?? status.Name,
     };

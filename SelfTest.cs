@@ -39,6 +39,41 @@ internal static class SelfTest
         Check("TryReadHostState_FlagNotSet_VersionOne", Host(STATE_FLAG_NOT_SET, PC_TAIL) == new HostState(1, true));
         Check("TryReadHostState_UnknownHost_ReturnsFalse", Host(STATE_PC_OWNS_AUDIO, 0x1234) is null);
         Check("TryReadHostState_PropertyFrame_ReturnsFalse", Host(PROPERTIES_BATTERY_77, PC_TAIL) is null);
+        byte[] alongside = Bytes(STATE_PHONE_OWNS_AUDIO);
+        int phoneRecord = alongside[23] == PHONE_TAIL >> 8 ? 19 : 49;
+        alongside[phoneRecord + 19] = 0x34;
+        alongside[phoneRecord + 20] = 0x12;
+        Check("TryReadHostState_DeviceAlongsideHasAccount_ReportsItAndNoneForThisPc",
+            Smep.TryReadHostState(alongside, PC_TAIL, out HostState beside) && beside is { Account: 0, OtherAccount: 0x1234 });
+        Check("TryReadHostState_ThisPcHasAccount_ReportsItAsItsOwn",
+            Smep.TryReadHostState(alongside, PHONE_TAIL, out HostState own) && own is { Account: 0x1234, OtherAccount: 0 });
+        Check("AccountFrame_ValueFromState_GoesOutInTheOrderTheEarbudsStoreIt",
+            Smep.AccountFrame(0x1234).AsSpan().SequenceEqual(Smep.Frame(0x43, [0x04, 0x03, 0x07, 0x00, 0x00, 0x0B, 0x02, 0x01, 0x12, 0x34])));
+        Check("TryReadHostState_PhoneAlongside_ReportsTheIdItsRecordCarries", beside.OwnerId == 0xCC33 && own.OwnerId == 0);
+        alongside[phoneRecord + 19] = alongside[phoneRecord + 20] = 0;
+        Check("TryReadHostState_RecordWithoutAccount_GivesNoId",
+            Smep.TryReadHostState(alongside, PC_TAIL, out HostState bare) && bare is { OtherAccount: 0, OwnerId: 0 });
+
+        // The shape of the advertisement heard on 12-11: only the bytes that are read, and the sample phone's id.
+        byte[] advert = Convert.FromHexString("4209" + "00000000000000000000000000" + "3C" + "33CC" + "000000000000");
+        Check("Read_AdvertOfEarbudsFreshOutOfTheCase_GivesOwnerAndInvites", Nearby.Read(advert) == (0xCC33, true));
+        advert[15] = 0xBC;
+        Check("Read_AdvertOfEarbudsInUse_DoesNotInvite", Nearby.Read(advert) == (0xCC33, false));
+        Check("Read_ShorterData_IsNotTheAdvert", Nearby.Read(advert.AsSpan(0, 23)) is null);
+        advert[0] = 0x02;
+        Check("Read_AnotherSamsungAdvert_IsNotTheAdvert", Nearby.Read(advert) is null);
+
+        var nearby = new Nearby(0);
+        Check("IsNews_FirstInvitation_IsNews", nearby.IsNews(true, 100_000));
+        Check("IsNews_SameAppearanceGoesOn_IsNotNews", !nearby.IsNews(true, 105_000) && !nearby.IsNews(true, 120_000));
+        Check("IsNews_InUseThenInvitingAgain_IsNews", !nearby.IsNews(false, 125_000) && nearby.IsNews(true, 126_000));
+        Check("IsNews_InvitingAfterSilence_IsNews", !nearby.IsNews(true, 130_000) && nearby.IsNews(true, 160_000));
+        // No owner: nothing starts listening, the earbuds only count as having just left this PC.
+        nearby.Listen(0, afterDisconnect: true);
+        long left = Environment.TickCount64;
+        Check("IsNews_StillInvitingRightAfterLeavingThisPc_IsNotNews", !nearby.IsNews(true, left + 1_000));
+        // On 12-11 the first advertisement came 23 seconds after a lid that stayed closed for 24.
+        Check("IsNews_BackAfterTheCaseWasClosed_IsNews", nearby.IsNews(true, left + 24_000));
 
         var properties = new BudsProperties();
         Check("ReadProperties_BatteryFrame_ReadsBothSides",
@@ -236,6 +271,13 @@ internal static class SelfTest
         Check("Rows_StatusOfAnUnknownLayout_OffersNoSettingsPage",
             offered[1] is { Action: PanelAction.OpenPage, Id: BudsSetting.PAGE_EARBUDS }
             && Program.Rows(Preview.SAMPLE with { Settings = new BudsSettings(extended) }, autostart: false).All(row => row.Action != PanelAction.OpenPage));
+        PanelRow[] asking = Program.Rows(null, autostart: false, take: TakeState.Asking);
+        Check("Rows_EarbudsPairedButNotHere_OfferToTakeThemFirstAndNotWhileAsking",
+            Program.Rows(null, autostart: false, take: TakeState.Ready)[0] is { Action: PanelAction.Take, Enabled: true }
+            && asking[0] is { Action: PanelAction.Take, Enabled: false } && asking[1].StartsGroup
+            && Program.Rows(null, autostart: false, take: TakeState.NoAnswer)[0] is { Action: PanelAction.Take, Enabled: true } unanswered
+            && unanswered.Label == Texts.TakeAgain
+            && Program.Rows(null, autostart: false).All(row => row.Action != PanelAction.Take));
 
         // The long status message this PC's pair sent on 12-10 12:43:58, both in the open case and the case on its cable.
         byte[] real = Convert.FromHexString("0E0443430100330A0003BF12000047014701000003660101001000020000110201000000000000000000001500000000");
@@ -454,12 +496,17 @@ internal static class SelfTest
         var low = new BudsStatus("x", 80, 9, true);
         Check("CardLine_ConnectedWithLowSide_SaysSo", Texts.CardLine(CardKind.Connected, low) != Texts.Connected);
         Check("CardLine_ConnectedWithGoodLevels_IsPlain", Texts.CardLine(CardKind.Connected, low with { BatteryRight = 15 }) == Texts.Connected);
+        var offer = new CardContent(CardKind.Nearby, "x", Texts.CardLine(CardKind.Nearby, low), null, null, Look.Dark, 0xFF4C8DFF);
+        Check("MovingMs_NearbyCardWhileAsking_NeverRests",
+            float.IsPositiveInfinity(Scene.MovingMs(offer with { Take = TakeState.Asking })) && float.IsFinite(Scene.MovingMs(offer)));
+        Check("NearbyLine_EachState_SaysSomethingElse",
+            new[] { TakeState.Ready, TakeState.Asking, TakeState.NoAnswer }.Select(Texts.NearbyLine).Distinct().Count() == 3 && offer.Subtitle == Texts.NearbyLine(TakeState.Ready));
         Check("Tooltip_UnknownLevels_HasNoEmptyLine", !Texts.Tooltip(new BudsStatus("x", null, null, null)).Contains("\n\n"));
         Check("Tooltip_Longest_FitsTheTrayLimit", Texts.Tooltip(new BudsStatus(new string('x', 60), 100, 100, false)).Length < 128);
     }
 
     private static HostState? Host(string frame, ushort tail) =>
-        Smep.TryReadHostState(Bytes(frame), tail, out HostState state) ? state : null;
+        Smep.TryReadHostState(Bytes(frame), tail, out HostState state) ? state with { Account = 0, OtherAccount = 0, OwnerId = 0 } : null;
 
     private static byte[] Bytes(string hex) => Convert.FromHexString(hex.Replace(" ", ""));
 

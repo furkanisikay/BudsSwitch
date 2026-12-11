@@ -23,13 +23,15 @@ internal sealed unsafe class Card
     private const float EXIT_MS = 167;
     private const float RISE = 12;
     private const float TASKBAR_GAP = 14;
+    // A card that offers something stays this many times longer: the earbuds are still on their way to the ears.
+    private const uint OFFER_STAY = 3;
 
     private enum Phase { Hidden, Showing, Leaving }
     private Canvas? _canvas, _stillPart;
     private (Canvas Left, Canvas Right) _buds;
     private CardContent _content;
     private Phase _phase;
-    private long _shown, _leaveStart;
+    private long _shown, _entered, _leaveStart;
     private bool _motionless;
     private bool _animating;
     private bool _onScreen;
@@ -41,6 +43,9 @@ internal sealed unsafe class Card
     private float _scale = 1;
 
     public nint Handle { get; }
+
+    /// <summary>Raised when the button of the nearby card is pressed.</summary>
+    public event Action? Accepted;
 
     public Card()
     {
@@ -72,16 +77,35 @@ internal sealed unsafe class Card
         }
 
         Log.Write($"popup shown: {reason}");
+        // Earbuds that arrive while the card that offered them is up take that card over where it stands.
+        bool inPlace = reason == BudsEvent.Connected && _phase == Phase.Showing && _content.Kind == CardKind.Nearby;
         Show(reason switch
         {
             BudsEvent.Connected => CardKind.Connected,
             BudsEvent.LowBattery => CardKind.LowBattery,
+            BudsEvent.Nearby => CardKind.Nearby,
             _ => CardKind.Switched,
-        }, status);
+        }, status, inPlace);
+    }
+
+    /// <summary>Tells the nearby card how the request its button made stands.</summary>
+    public void TakeChanged(TakeState take)
+    {
+        if (_phase != Phase.Showing || _content.Kind != CardKind.Nearby || _content.Take == take) return;
+        if (take == TakeState.Unavailable)
+        {
+            // Connected: the card that says so takes this one over. Should that card be held back, this one still leaves.
+            StartHideTimer();
+            return;
+        }
+        if (take == TakeState.Asking) KillTimer(Handle, HIDE_TIMER);
+        Redraw(_content with { Take = take, Subtitle = Texts.NearbyLine(take) });
+        if (take != TakeState.Asking) StartHideTimer();
     }
 
     /// <summary>Shows a card; one that is already on screen is replaced.</summary>
-    public void Show(CardKind kind, BudsStatus status)
+    /// <param name="inPlace">The card on screen stays where it is and only what it shows starts over.</param>
+    public void Show(CardKind kind, BudsStatus status, bool inPlace = false)
     {
         ulong cyclesBefore, cyclesAfter;
         QueryThreadCycleTime(GetCurrentThread(), &cyclesBefore);
@@ -94,7 +118,7 @@ internal sealed unsafe class Card
         Release();
         _canvas = new Canvas(width, height, _scale);
         _stillPart = new Canvas(width, height, _scale);
-        if (kind == CardKind.Connected) _buds = Scene.BudPictures(_scale, _content);
+        if (Scene.IsTall(kind)) _buds = Scene.BudPictures(_scale, _content);
         Scene.DrawStill(_stillPart, _content);
 
         // Bottom center, where Windows shows its own volume and brightness flyouts.
@@ -103,10 +127,14 @@ internal sealed unsafe class Card
         _restX = work.Left + (work.Right - work.Left - width) / 2;
         _restY = work.Bottom - height + (int)((Scene.MARGIN - TASKBAR_GAP) * _scale);
 
-        POINT cursor;
-        GetCursorPos(&cursor);
-        _cursorAtShow = cursor;
-        _hovering = _onScreen = _atRest = false;
+        if (!inPlace)
+        {
+            POINT cursor;
+            GetCursorPos(&cursor);
+            _cursorAtShow = cursor;
+            _hovering = _onScreen = false;
+        }
+        _atRest = false;
         _wholeNext = true;
         _motionless = !AnimationsEnabled();
         _phase = Phase.Showing;
@@ -114,6 +142,7 @@ internal sealed unsafe class Card
         QueryThreadCycleTime(GetCurrentThread(), &cyclesAfter);
         Log.Write($"{Log.DIAGNOSTIC}card prepared in{Stopwatch.GetElapsedTime(_shown).TotalMilliseconds:0.0} ms, {(cyclesAfter - cyclesBefore) / 1e6:0.0} M cpu cycles");
         _shown = Stopwatch.GetTimestamp();
+        if (!inPlace) _entered = _shown;
         Animate();
     }
 
@@ -138,15 +167,21 @@ internal sealed unsafe class Card
         switch (message)
         {
             case WM_TIMER when (nuint)wParam == HIDE_TIMER:
-            case WM_LBUTTONUP:
                 Dismiss();
+                return 0;
+            case WM_LBUTTONUP:
+                if (!IsOnButton(lParam)) Dismiss();
+                else if (_content.Take != TakeState.Asking) Accepted?.Invoke();
                 return 0;
             case WM_MOUSEMOVE:
                 PauseWhilePointedAt();
+                SetHot(IsOnButton(lParam));
                 return 0;
             case WM_MOUSELEAVE:
                 _hovering = false;
-                if (_phase == Phase.Showing) SetTimer(Handle, HIDE_TIMER, AFTER_HOVER_MS, 0);
+                SetHot(false);
+                // A request that is under way keeps its card until the earbuds answer or the wait runs out.
+                if (_phase == Phase.Showing && _content.Take != TakeState.Asking) SetTimer(Handle, HIDE_TIMER, AFTER_HOVER_MS, 0);
                 return 0;
             case WM_MOUSEACTIVATE:
                 return MA_NOACTIVATE;
@@ -170,6 +205,23 @@ internal sealed unsafe class Card
         KillTimer(Handle, HIDE_TIMER);
     }
 
+    /// <param name="position">A mouse message's lParam: the pointer in the window's pixels.</param>
+    private bool IsOnButton(nint position)
+    {
+        if (_phase != Phase.Showing || _content.Kind != CardKind.Nearby) return false;
+        float pointerX = (short)(position & 0xFFFF) / _scale, pointerY = (short)((position >> 16) & 0xFFFF) / _scale;
+        var (x, y, width, height) = Scene.BUTTON_AREA;
+        return pointerX >= x && pointerX < x + width && pointerY >= y && pointerY < y + height;
+    }
+
+    private void SetHot(bool hot)
+    {
+        if (_content.Hot == hot || _content.Kind != CardKind.Nearby) return;
+        _content = _content with { Hot = hot };
+        _atRest = false;
+        Animate();
+    }
+
     /// <summary>Replaces what the card on screen says, without a second entrance.</summary>
     private void Redraw(in CardContent content)
     {
@@ -186,7 +238,7 @@ internal sealed unsafe class Card
         if (_hovering) return;
         uint seconds = 0;
         SystemParametersInfoW(SPI_GETMESSAGEDURATION, 0, &seconds, 0);
-        SetTimer(Handle, HIDE_TIMER, Math.Max(MIN_VISIBLE_MS, seconds * 1000), 0);
+        SetTimer(Handle, HIDE_TIMER, Math.Max(MIN_VISIBLE_MS, seconds * 1000) * (_content.Kind == CardKind.Nearby ? OFFER_STAY : 1), 0);
     }
 
     private void Hide()
@@ -227,18 +279,19 @@ internal sealed unsafe class Card
             while (_phase != Phase.Hidden)
             {
                 float time = _motionless ? Scene.REST_TIME : (float)Stopwatch.GetElapsedTime(_shown).TotalMilliseconds;
+                float arrive = _motionless ? Scene.REST_TIME : (float)Stopwatch.GetElapsedTime(_entered).TotalMilliseconds;
                 float leave = _phase == Phase.Leaving ? (float)Stopwatch.GetElapsedTime(_leaveStart).TotalMilliseconds / EXIT_MS : 0;
                 if (leave >= 1)
                 {
                     Hide();
                     break;
                 }
-                if (ShowFrame(time, leave)) drawn++;
+                if (ShowFrame(time, arrive, leave)) drawn++;
                 frames++;
                 double gap = Stopwatch.GetElapsedTime(last).TotalMilliseconds;
                 if (gap > worstGap) (worstGap, worstFrame) = (gap, frames);
                 last = Stopwatch.GetTimestamp();
-                if (_phase == Phase.Showing && _atRest && time >= ARRIVE_MS) break;
+                if (_phase == Phase.Showing && _atRest && arrive >= ARRIVE_MS) break;
 
                 // Wait for the next screen refresh; without composition fall back to a short sleep.
                 if (DwmFlush() != 0) Thread.Sleep(8);
@@ -253,11 +306,14 @@ internal sealed unsafe class Card
         ulong cyclesAfter;
         QueryThreadCycleTime(GetCurrentThread(), &cyclesAfter);
         Log.Write($"{Log.DIAGNOSTIC}card: {frames} frames ({drawn} drawn) in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms, "
-            + $"{(cyclesAfter - cyclesBefore) / 1e6:0.0} M cpu cycles, longest gap {worstGap:0} ms before frame {worstFrame}");    }
+            + $"{(cyclesAfter - cyclesBefore) / 1e6:0.0} M cpu cycles, longest gap {worstGap:0} ms before frame {worstFrame}");
+    }
 
     /// <summary>Puts the window where it belongs at a moment and redraws what moved on the card.</summary>
+    /// <param name="time">Milliseconds since what the card shows appeared.</param>
+    /// <param name="arrive">Milliseconds since the window itself appeared.</param>
     /// <returns>True when something was drawn, false when the window was only moved or faded.</returns>
-    private bool ShowFrame(float time, float leave)
+    private bool ShowFrame(float time, float arrive, float leave)
     {
         if (_canvas is null) return false;
         CardKind kind = _content.Kind;
@@ -268,7 +324,7 @@ internal sealed unsafe class Card
         {
             _canvas.CopyFrom(_stillPart!);
             Scene.DrawMoving(_canvas, _content, time, _buds);
-            _atRest = time >= Scene.MovingMs(kind);
+            _atRest = _motionless || time >= Scene.MovingMs(_content);
             var (x, y, width, height) = Scene.MovingArea(kind);
             dirty = new RECT
             {
@@ -280,9 +336,9 @@ internal sealed unsafe class Card
         bool whole = draw && _wholeNext;
         if (whole) _wholeNext = false;
 
-        float arrived = Scene.Decelerate(time / ARRIVE_MS), gone = Scene.Accelerate(leave);
+        float arrived = Scene.Decelerate(arrive / ARRIVE_MS), gone = Scene.Accelerate(leave);
         float slide = (1 - arrived) * RISE + gone * RISE / 2;
-        byte opacity = (byte)(255 * Math.Min(time / FADE_IN_MS, 1) * (1 - gone));
+        byte opacity = (byte)(255 * Math.Min(arrive / FADE_IN_MS, 1) * (1 - gone));
         if (!_canvas.ShowOn(Handle, _restX, _restY + (int)MathF.Round(slide * _scale), opacity, whole ? null : &dirty))
             Log.Write($"card could not be shown, error {Marshal.GetLastPInvokeError()}");
         if (_onScreen) return draw;

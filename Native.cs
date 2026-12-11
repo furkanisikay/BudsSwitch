@@ -34,6 +34,7 @@ internal static unsafe partial class Native
     public const int COLOR_WINDOW = 5;
     public const int COLOR_WINDOWTEXT = 8;
     public const int COLOR_HIGHLIGHT = 13;
+    public const int COLOR_HIGHLIGHTTEXT = 14;
     public const int COLOR_GRAYTEXT = 17;
     public const uint WM_POWERBROADCAST = 0x0218;
     public const uint WM_DEVICECHANGE = 0x0219;
@@ -434,6 +435,13 @@ internal static unsafe partial class Native
     [LibraryImport("shell32.dll")] public static partial int SHQueryUserNotificationState(int* state);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint ShellExecuteW(nint window, string verb, string file, string? parameters, string? directory, int show);
+
+    // ---- ole32 ----
+    [LibraryImport("ole32.dll")] public static partial int CoInitializeEx(nint reserved, uint model);
+    [LibraryImport("ole32.dll")] public static partial void CoUninitialize();
+    [LibraryImport("ole32.dll")] public static partial int CoCreateInstance(Guid* classId, nint outer, uint context, Guid* interfaceId, nint* instance);
+    [LibraryImport("ole32.dll")] public static partial void CoTaskMemFree(nint memory);
+    [LibraryImport("ole32.dll")] public static partial int PropVariantClear(void* value);
 
     // ---- ws2_32 ----
     [LibraryImport("ws2_32.dll")] public static partial int WSAStartup(ushort version, void* data);

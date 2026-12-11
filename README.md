@@ -21,7 +21,14 @@ also want to see the battery and change noise control from it.
 
 ## What it does
 
-- **Auto switch.** Writes the auto switch flag on every connection (the earbuds do not keep it).
+- **Auto switch.** Writes the auto switch flag whenever a connection does not report it (the earbuds are said to
+  lose it when they power down).
+- **A Connect card when the earbuds turn up.** Take them out of the case next to a PC they did not connect to,
+  and a card with both earbuds and one button appears, like the popup on a Samsung phone. The button connects
+  them; the card then turns into the one that shows the battery levels.
+- **Bring the earbuds over.** While the earbuds are with another computer, the panel's first row asks Windows to
+  connect them here. They arrive in a few seconds; the other computer stays connected when the earbuds allow
+  it (see [Known limits](#known-limits)).
 - **Notifications that stay out of the way.** A card when the earbuds connect, a strip when sound moves to this
   PC, a warning when an earbud drops below 15%. They never take keyboard focus, do not appear over full-screen
   apps and are excluded from screen capture.
@@ -31,14 +38,17 @@ also want to see the battery and change noise control from it.
   earbuds and the fit test, in a window of their own. A value you pick shows at once with a small spinner; it
   turns into a check mark when the earbuds confirm it and goes back if they do not answer within three seconds.
 - **History.** Connections, drops and switches by day, read from the app's own log.
-- **Small.** One native executable of about 2 MB, no runtime to install, no UI framework, no packages. Nothing
-  is polled: Windows wakes the app when a Bluetooth device connects or disconnects.
+- **Small.** One native executable of about 4 MB, no runtime to install, no UI framework; the only package is
+  Microsoft's own bindings for the Windows Runtime. Nothing is polled: Windows wakes the app when a Bluetooth
+  device connects or disconnects and, while the earbuds are away, when it hears their advertisement.
 - **Turkish and English.**
 
 <p align="center">
   <img src="docs/images/panel-dark.png" width="300" alt="The tray panel with both earbuds charging in their case">
   &nbsp;&nbsp;
   <img src="docs/images/card-connected-dark.png" width="300" alt="The card that appears when the earbuds connect">
+  &nbsp;&nbsp;
+  <img src="docs/images/card-nearby-dark.png" width="300" alt="The card that offers to connect earbuds that turned up nearby">
 </p>
 
 <p align="center">
@@ -53,7 +63,7 @@ This is a personal project that has been used and measured on exactly one setup:
 |---|---|
 | Earbuds | Galaxy Buds2 Pro |
 | Phone | Galaxy S24 FE |
-| PC | Windows 11, one Realtek RTL8852AE Bluetooth adapter |
+| PC | Two with Windows 11; most of it on one with a Realtek RTL8852AE Bluetooth adapter |
 
 Nothing else has been tried. The app finds the earbuds by the word "Buds" in their paired name, so other models
 will be picked up, but settings are offered only when the status message has the Buds2 Pro layout.
@@ -64,7 +74,8 @@ what was changed on them and seen to come back, and what only ran in tests.
 
 ## Install
 
-1. Pair the earbuds with the PC in the Windows Bluetooth settings.
+1. Pair the earbuds with the PC in the Windows Bluetooth settings. The app is built for Windows 10 version 2004
+   or later and was only ever run on Windows 11.
 2. On the phone, keep **Auto switch** and **Seamless earbud connection** on in the earbuds' settings.
 3. Download `BudsSwitch.exe` from the [latest release](https://github.com/furkanisikay/BudsSwitch/releases/latest),
    put it in a folder where it can stay, and run it. It is one file and needs no .NET installation. The first run
@@ -89,9 +100,11 @@ To remove it: turn "Start with Windows" off in the panel and choose Exit, then d
 | When | What you see |
 |---|---|
 | The earbuds connect to the PC | A card at the bottom of the screen: name, both earbuds, battery levels |
+| The earbuds come out of their case near a PC they did not connect to | The same card with a **Connect** button in place of the levels; it leaves by itself after about 15 seconds |
 | Sound moves from the phone to the PC | A short strip in the same place |
 | An earbud drops below 15% | The same strip in red, once per connection |
 | You click the tray icon | The panel: batteries, case, charging, where each earbud is, noise control, and the rows that open settings and history |
+| You click the tray icon while the earbuds are connected elsewhere | The same panel with "Bring earbuds to this PC" as its first row |
 | You reach the tray icon with the keyboard | The same choices as a standard Windows menu, with every earbud setting in submenus |
 
 The tray icon is a faint outline while the earbuds are away, an outline while they are connected and another
@@ -110,6 +123,15 @@ FC 0B 00 01 43 04 03 04 00 00 0B 02 1E AF CC
 FC 06 00 01 44 00 02 9B 97 CC
 ```
 
+Once a device connected alongside has shown an account value, two more, so that two computers can stay connected
+together: the long form of the first message, which also carries that value, and message 113 on the settings
+channel with the one byte `02` ("this device is of the phone class"), sent only while this PC is the one
+connected device. [docs/PROTOCOL.md](docs/PROTOCOL.md) has the reasons.
+
+"Bring earbuds to this PC" and the Connect card send the earbuds nothing from the app: they ask Windows' own
+Bluetooth audio drivers to connect, with a request Microsoft documents. To know when to show the card the app
+only listens: it never answers the advertisement and does not ask the earbuds for the extra data it offers.
+
 On the settings channel, only the setting you click, the search sound and the fit test, each in the length the
 earbuds read. Everything else is refused in code (`SettingsChannel.MaySend`). The app never sends a factory
 reset, a restart, pairing mode, a firmware update or any debug command, and it starts the search sound only when
@@ -124,10 +146,35 @@ Bluetooth address of this PC and of every device Windows reports a connection fo
 auto switch channel that are longer than two bytes (names, addresses, serial numbers) are logged by length only.
 Look through the log before you attach it to an issue.
 
+Two small files sit next to the log: `account` and `owner-id`, each a two-byte number the earbuds showed for a
+phone connected alongside (see Known limits). While paired earbuds are not connected, the app has Windows listen
+for the advertisement Galaxy Buds broadcast. Other people's earbuds nearby send the same kind; the app compares
+two bytes of each with `owner-id`, and keeps and logs nothing of an advertisement, its own earbuds' included.
+
 ## Known limits
 
 - The earbuds are recognized by name only. Rename them in Windows to something without "Buds" and they are not found.
 - When the phone leaves range and comes back it may not reconnect to the earbuds by itself.
+- Two computers stay connected together, and sound switches between them, only once the app has seen a phone
+  (or another PC that has) connected alongside: the earbuds drop one of two "computer" class devices, so the app
+  tells them this PC is of the "phone" class, and that only holds with the account value such a device carries.
+  The app keeps that two-byte value in a file named `account` next to its log. Measured on 12-11 with two PCs:
+  sound moved between them over two and a half hours with both connected, and a phone stayed next to one of
+  them for the minute it was tried. Without the value, a second computer still takes the first one's place. The
+  earbuds were never seen holding more than two connections, so a phone and two computers cannot all stay; one
+  computer cannot see what the other is doing.
+- Out of the case the earbuds went back to one of the two computers only, each of the three times it was tried.
+  The other one shows the Connect card, or has "Bring earbuds to this PC" in its panel.
+- The Connect card needs earbuds that are registered to a Samsung account, and a PC learns whose earbuds they are
+  the first time it is connected next to the phone; until then it shows no card. It appears when the earbuds
+  themselves invite a connection: for about a minute after they come out of the case, and (seen once) when a
+  device connected alongside lets go. A PC the earbuds have just left shows no card if the case was closed for
+  less than 20 seconds. The button was only ever pressed with the phone's Bluetooth off: with a phone and
+  another computer connected it adds a third device, and which one the earbuds then drop was not measured.
+  What the card shows when the earbuds do not answer was only rendered. Listening shares the Bluetooth adapter's radio time; what that costs Wi-Fi on the same
+  chip was not measured, and there is no switch to turn the card off yet.
+- What the row shows when the earbuds are off or out of range ("No answer, try again" after 15 seconds) was not
+  tried on real earbuds.
 - If the Bluetooth adapter does not tell Windows about a drop, the app cannot notice it either: it sends the
   earbuds no keep-alive. Seen once; turning Bluetooth off and on fixed it.
 - Settings are sent and confirmed, but how each one sounds in the ear was not checked.
@@ -184,6 +231,11 @@ What the auto switch flag is and which message writes it comes from
 settings messages and the layout of the status message were read from the source of
 [GalaxyBudsClient](https://github.com/timschneeb/GalaxyBudsClient). No code was taken from it; BudsSwitch is
 written from scratch against the protocol it documents.
+
+How long the earbuds keep the flag, and the layout of the message that also carries an account value, come from
+[galaxy-buds-multipoint](https://github.com/id6917824/galaxy-buds-multipoint). Asking Windows to connect a paired
+audio device is documented by Microsoft as
+[KSPROPERTY_ONESHOT_RECONNECT](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
 
 Samsung and Galaxy Buds are trademarks of Samsung Electronics. This project is not affiliated with or endorsed by
 Samsung. It talks to your earbuds in ways their maker does not support; use it at your own risk.

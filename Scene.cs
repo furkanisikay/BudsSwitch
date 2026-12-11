@@ -9,6 +9,8 @@ internal enum CardKind
     Switched,
     /// <summary>An earbud is about to run out: the same pill, in the warning color.</summary>
     LowBattery,
+    /// <summary>The earbuds are near and not connected to this PC: both earbuds over a button that connects them.</summary>
+    Nearby,
 }
 
 /// <summary>Which colors are used.</summary>
@@ -21,8 +23,11 @@ internal enum Look
 }
 
 /// <summary>Everything a card shows.</summary>
+/// <param name="Take">On the nearby card: how the request its button makes stands.</param>
+/// <param name="Hot">The pointer is on the card's button.</param>
 internal readonly record struct CardContent(
-    CardKind Kind, string Title, string Subtitle, int? BatteryLeft, int? BatteryRight, Look Look, uint Accent);
+    CardKind Kind, string Title, string Subtitle, int? BatteryLeft, int? BatteryRight, Look Look, uint Accent,
+    TakeState Take = TakeState.Ready, bool Hot = false);
 
 /// <summary>
 /// Draws the cards, the earbuds and the tray icon. A card has a part that never moves (surface,
@@ -62,24 +67,39 @@ internal static class Scene
     private const float BARS_START_MS = 180;
     private const float BARS_MS = 700;
     private const float BARS_X = CARD_WIDTH - 44;
+    private const float BUTTON_WIDTH = 148;
+    private const float BUTTON_HEIGHT = 36;
+    private const float BUTTON_Y = 144;
+    private const float DOT_GAP = 12;
     // WCAG 2.2, 1.4.11: what carries meaning without being text needs this much contrast.
     private const float MIN_GRAPHIC_CONTRAST = 3;
+    // WCAG 2.2, 1.4.3: and text this much.
+    private const float MIN_TEXT_CONTRAST = 4.5f;
+
+    /// <summary>The button of the nearby card, within the card's window.</summary>
+    public static readonly (float X, float Y, float Width, float Height) BUTTON_AREA =
+        (MARGIN + (CARD_WIDTH - BUTTON_WIDTH) / 2, MARGIN + BUTTON_Y, BUTTON_WIDTH, BUTTON_HEIGHT);
 
     public static float WidthOf(CardKind kind) => CARD_WIDTH + 2 * MARGIN;
 
-    public static float HeightOf(CardKind kind) => (kind == CardKind.Connected ? CARD_HEIGHT : PILL_HEIGHT) + 2 * MARGIN;
+    public static float HeightOf(CardKind kind) => (IsTall(kind) ? CARD_HEIGHT : PILL_HEIGHT) + 2 * MARGIN;
 
-    /// <summary>For how long after it appeared something on the card moves.</summary>
-    public static float MovingMs(CardKind kind) => kind switch
+    /// <summary>Whether a card shows both earbuds, as opposed to the compact pill.</summary>
+    public static bool IsTall(CardKind kind) => kind is CardKind.Connected or CardKind.Nearby;
+
+    /// <summary>For how long after it appeared something on the card moves; without end while a request waits for its answer.</summary>
+    public static float MovingMs(in CardContent content) => content.Kind switch
     {
         CardKind.Connected => STAGGER_MS + LEVEL_START_MS + LEVEL_MS,
         CardKind.Switched => BARS_START_MS + BARS_MS,
+        CardKind.Nearby => content.Take == TakeState.Asking ? float.PositiveInfinity : STAGGER_MS + SETTLE_MS,
         _ => 0,
     };
 
     /// <summary>The only part of the card <see cref="DrawMoving"/> touches.</summary>
-    public static (float X, float Y, float Width, float Height) MovingArea(CardKind kind) => kind == CardKind.Connected
-        ? (MARGIN + CARD_WIDTH / 2 - BUD_OFFSET - BUD_SIZE, MARGIN + BUD_Y - BUD_SIZE - BUD_TRAVEL, 2 * (BUD_OFFSET + BUD_SIZE), LEVEL_Y + 8 - BUD_Y + BUD_SIZE + BUD_TRAVEL)
+    public static (float X, float Y, float Width, float Height) MovingArea(CardKind kind) => IsTall(kind)
+        ? (MARGIN + CARD_WIDTH / 2 - BUD_OFFSET - BUD_SIZE, MARGIN + BUD_Y - BUD_SIZE - BUD_TRAVEL, 2 * (BUD_OFFSET + BUD_SIZE),
+            Math.Max(LEVEL_Y + 8, BUTTON_Y + BUTTON_HEIGHT + 1) - BUD_Y + BUD_SIZE + BUD_TRAVEL)
         : (MARGIN + BARS_X - 2, MARGIN + 14, 26, PILL_HEIGHT - 28);
 
     /// <summary>The pictures of the left and the right earbud that <see cref="DrawMoving"/> stamps onto the connected card.</summary>
@@ -98,7 +118,7 @@ internal static class Scene
     {
         Palette palette = Palette.For(content.Look);
         const float x = MARGIN, y = MARGIN;
-        if (content.Kind == CardKind.Connected)
+        if (IsTall(content.Kind))
         {
             DrawSurface(canvas, x, y, CARD_WIDTH, CARD_HEIGHT, CARD_RADIUS, palette);
             // A little light behind the earbuds, so they stand on something instead of floating.
@@ -106,6 +126,7 @@ internal static class Scene
                 canvas.FillEllipse(x + CARD_WIDTH / 2 - 120, y + BUD_Y - 62, 240, 124, 0.5f, 0.5f, Fade(content.Accent, palette.Stage), content.Accent & 0xFFFFFF, soft: true);
             canvas.Text(content.Title, canvas.Font(18, semibold: true), x + 20, y + 14, CARD_WIDTH - 40, 26, palette.Text, Canvas.ALIGN_CENTER);
             canvas.Text(content.Subtitle, canvas.Font(14, semibold: false), x + 20, y + 39, CARD_WIDTH - 40, 20, palette.Secondary, Canvas.ALIGN_CENTER);
+            if (content.Kind == CardKind.Nearby) return;
             DrawLevelText(canvas, x + CARD_WIDTH / 2 - BUD_OFFSET, y + 143, Texts.Left, content.BatteryLeft, palette);
             DrawLevelText(canvas, x + CARD_WIDTH / 2 + BUD_OFFSET, y + 143, Texts.Right, content.BatteryRight, palette);
             return;
@@ -129,7 +150,7 @@ internal static class Scene
     {
         Palette palette = Palette.For(content.Look);
         const float x = MARGIN, y = MARGIN;
-        if (content.Kind == CardKind.Connected)
+        if (IsTall(content.Kind))
         {
             float room = BUD_SIZE * BUD_ROOM;
             for (int side = 0; side < 2; side++)
@@ -139,9 +160,11 @@ internal static class Scene
                 float centerX = x + CARD_WIDTH / 2 + (side == 0 ? -BUD_OFFSET : BUD_OFFSET);
                 float settled = Decelerate(Progress(own, 0, SETTLE_MS));
                 canvas.Stamp((side == 0 ? buds.Left : buds.Right)!, centerX - room / 2, y + BUD_Y - room / 2 - (1 - settled) * BUD_TRAVEL);
-                DrawLevel(canvas, centerX - LEVEL_WIDTH / 2, y + LEVEL_Y, LEVEL_WIDTH, side == 0 ? content.BatteryLeft : content.BatteryRight,
-                    Decelerate(Progress(own, LEVEL_START_MS, LEVEL_MS)), palette);
+                if (content.Kind == CardKind.Connected)
+                    DrawLevel(canvas, centerX - LEVEL_WIDTH / 2, y + LEVEL_Y, LEVEL_WIDTH, side == 0 ? content.BatteryLeft : content.BatteryRight,
+                        Decelerate(Progress(own, LEVEL_START_MS, LEVEL_MS)), palette);
             }
+            if (content.Kind == CardKind.Nearby) DrawButton(canvas, content, time, palette);
         }
         else if (content.Kind == CardKind.Switched)
         {
@@ -156,6 +179,29 @@ internal static class Scene
                 canvas.FillRoundRect(x + BARS_X + i * 7, y + PILL_HEIGHT / 2 - height / 2, 3.5f, height, 1.75f, color);
             }
         }
+    }
+
+    /// <summary>
+    /// The nearby card's button. While its request waits for the earbuds it turns quiet and three dots
+    /// take turns; the card's second line says the same in words.
+    /// </summary>
+    private static void DrawButton(Canvas canvas, in CardContent content, float time, Palette palette)
+    {
+        var (x, y, width, height) = BUTTON_AREA;
+        if (content.Take == TakeState.Asking)
+        {
+            canvas.FillRoundRect(x, y, width, height, height / 2, palette.Track);
+            for (int i = 0; i < 3; i++)
+                canvas.FillCircle(x + width / 2 + (i - 1) * DOT_GAP, y + height / 2, 3, Fade(palette.Text, 0.3f + 0.6f * (0.5f + 0.5f * MathF.Sin(time * 0.007f - i * 1.1f))));
+            return;
+        }
+
+        uint fill = content.Hot ? Over(Fade(palette.Text | 0xFF000000, 0.14f), content.Accent | 0xFF000000) : content.Accent | 0xFF000000;
+        uint ink = content.Look == Look.Contrast ? SystemColor(Native.COLOR_HIGHLIGHTTEXT)
+            : Contrast(fill, 0xFFFFFFFF) >= MIN_TEXT_CONTRAST ? 0xFFFFFFFF : 0xFF1B1B1F;
+        canvas.FillRoundRect(x, y, width, height, height / 2, fill);
+        canvas.Text(content.Take == TakeState.NoAnswer ? Texts.Retry : Texts.Connect, canvas.Font(14, semibold: true),
+            x, y + (height - 20) / 2, width, 20, ink, Canvas.ALIGN_CENTER);
     }
 
     /// <summary>A battery level as a bar; the number next to it says the same, so the color is only a second hint.</summary>

@@ -28,6 +28,8 @@ internal static unsafe class Program
     private const int MENU_CHOICE_SHIFT = 4, MENU_ID_SHIFT = 8, MENU_PART_MASK = 15;
     // "Settings" in Segoe Fluent Icons.
     private const string EARBUD_SETTINGS_GLYPH = "";
+    // "Headphone" in Segoe Fluent Icons.
+    private const string TAKE_GLYPH = "";
     private static nint _window;
     private static uint _taskbarCreated;
     private static Card? _card;
@@ -87,8 +89,10 @@ internal static unsafe class Program
             _tray.Update(_watcher.Status);
             _panel.Refresh(_watcher.Status, Rows());
             _settings?.Refresh(_watcher.Status);
+            _card.TakeChanged(_watcher.Take);
         };
         _watcher.Notify += _card.Notify;
+        _card.Accepted += _watcher.TakeHere;
         _watcher.Start();
         // Asked after the watcher is running, so an unanswered question never delays auto switch.
         PostMessageW(_window, MSG_FIRST_RUN, 0, 0);
@@ -175,6 +179,10 @@ internal static unsafe class Program
                 _watcher!.OnSessionMessage(message, (int)wParam, lParam);
                 return 0;
 
+            case Nearby.MSG_HEARD:
+                _watcher!.OnHeard(wParam);
+                return 0;
+
             case WM_TIMER:
                 _watcher!.OnTimer((nuint)wParam);
                 return 0;
@@ -245,7 +253,7 @@ internal static unsafe class Program
     }
 
     /// <summary>The panel's rows in their current state.</summary>
-    private static PanelRow[] Rows() => Rows(_watcher?.Status, IsAutostartEnabled());
+    private static PanelRow[] Rows() => Rows(_watcher?.Status, IsAutostartEnabled(), take: _watcher?.Take ?? TakeState.Unavailable);
 
     /// <summary>What a click on a setting's row sends: a switch turns over, a list takes the value picked.</summary>
     private static SettingMessage[] MessagesFor(BudsSetting setting, byte[] extended, int choice) =>
@@ -297,14 +305,18 @@ internal static unsafe class Program
 
     /// <summary>The panel's rows, which are also the keyboard menu's items; for another page, that menu's items alone.</summary>
     /// <param name="page">0, a <see cref="BudsSetting"/> PAGE value, or the page of one setting's values.</param>
-    internal static PanelRow[] Rows(BudsStatus? status, bool autostart, int page = BudsSetting.PAGE_MAIN) => page != BudsSetting.PAGE_MAIN ? PageRows(status!, page) :
+    /// <param name="take">Where asking the earbuds over to this PC stands; the row is there while they are paired and not connected here.</param>
+    internal static PanelRow[] Rows(BudsStatus? status, bool autostart, int page = BudsSetting.PAGE_MAIN, TakeState take = TakeState.Unavailable) =>
+        page != BudsSetting.PAGE_MAIN ? PageRows(status!, page) :
     [
+        .. take == TakeState.Unavailable ? [] : (PanelRow[])[new(PanelAction.Take, TAKE_GLYPH,
+            take switch { TakeState.Asking => Texts.Connecting, TakeState.NoAnswer => Texts.TakeAgain, _ => Texts.TakeEarbuds }, Enabled: take != TakeState.Asking)],
         // Offered only while the earbuds take the request. It belongs to them, so the app's own rows start a new group.
         .. status is { Settings: not null }
             ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)] : [],
         .. BudsSetting.Knows(status?.Settings?.Extended)
             ? (PanelRow[])[new(PanelAction.OpenPage, EARBUD_SETTINGS_GLYPH, Texts.EarbudSettings, Id: BudsSetting.PAGE_EARBUDS)] : [],
-        new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings: not null }),
+        new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings: not null } || take != TakeState.Unavailable),
         new(PanelAction.BluetoothSettings, "", Texts.BluetoothSettings, OpensElsewhere: true),
         new(PanelAction.Autostart, "", Texts.StartWithWindows, autostart, StartsGroup: true),
         new(PanelAction.Language, "", Texts.Language, Choices: Texts.LanguageNames, Selected: Texts.Turkish ? 0 : 1),
@@ -321,7 +333,7 @@ internal static unsafe class Program
         nint menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, Texts.MenuHeader(_watcher.Status));
         AppendMenuW(menu, MF_SEPARATOR, 0, null);
-        AppendRows(menu, Rows(_watcher.Status, IsAutostartEnabled()), _watcher.Status);
+        AppendRows(menu, Rows(), _watcher.Status);
 
         POINT anchor = _tray!.Anchor();
         // Without this the menu does not close when the user clicks elsewhere.
@@ -384,6 +396,9 @@ internal static unsafe class Program
                 break;
             case PanelAction.FitTest when known is not null:
                 _watcher.SendSetting(SettingsChannel.MSG_FIT_TEST, [(byte)(known.Fitting ? 0 : 1)]);
+                break;
+            case PanelAction.Take:
+                _watcher.TakeHere();
                 break;
             case PanelAction.History:
                 Log.Write("history opened");

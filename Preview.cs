@@ -21,11 +21,12 @@ internal static class Preview
         new BudsSettings(Convert.FromHexString("0E045F18010011000003BF12020047014701000003660101001000020000110201000000" + new string('0', 24))));
 
     /// <summary>
-    /// Usage: --render connected|switched|low|panel|off|tray [light|dark|contrast] [long] [one] [1x] [#RRGGBB] file.png [moment ...]
+    /// Usage: --render connected|nearby|switched|low|panel|off|tray [light|dark|contrast] [long] [one] [1x] [#RRGGBB] file.png [moment ...]
     /// A moment is the milliseconds since the card appeared; several moments give one picture with
     /// a frame for each. For the panel a moment is the row the pointer is on. "long" takes a long
     /// name and low levels, "one" only the left earbud, "1x" the size of a screen at 100 %, "#RRGGBB" an accent color.
     /// "case" puts the right earbud into the case, "readonly" takes the noise row away, "fitted" gives the fit test a result.
+    /// "asking" and "noanswer" are the states of a request for the earbuds, "hot" has the pointer on the nearby card's button.
     /// "history [full] [empty] [copied] [hot]" draws the history window from this PC's log.
     /// "settings" draws the settings window, see <see cref="RenderSettings"/>.
     /// </summary>
@@ -62,7 +63,8 @@ internal static class Preview
         if (moments.Length == 0) moments = [""];
         float scale = args.Contains("1x") ? 1 : moments.Length == 1 ? 2 : 1.25f;
         bool panel = args.Contains("panel") || args.Contains("off");
-        CardKind kind = args.Contains("connected") ? CardKind.Connected : args.Contains("low") ? CardKind.LowBattery : CardKind.Switched;
+        CardKind kind = args.Contains("connected") ? CardKind.Connected : args.Contains("low") ? CardKind.LowBattery
+            : args.Contains("nearby") ? CardKind.Nearby : CardKind.Switched;
         if (kind == CardKind.LowBattery && !args.Contains("long")) status = status with { BatteryRight = 9 };
         if (args.Contains("one")) status = status with { BatteryRight = null };
         if (args.Contains("case")) status = status with { PlaceRight = BudsProperties.PLACE_IN_OPEN_CASE, Noise = NoiseControl.Off, Settings = status.Settings! with { CaseBattery = 80, ChargingRight = true, ChargingCase = true } };
@@ -80,7 +82,9 @@ internal static class Preview
             RenderSettings(args, args.Contains("off") ? null : status, args[fileIndex], moments, look, accent);
             return 0;
         }
-        PanelRow[] rows = Program.Rows(args.Contains("off") ? null : status, autostart: true);
+        TakeState take = args.Contains("asking") ? TakeState.Asking : args.Contains("noanswer") ? TakeState.NoAnswer
+            : args.Contains("take") || kind == CardKind.Nearby ? TakeState.Ready : TakeState.Unavailable;
+        PanelRow[] rows = Program.Rows(args.Contains("off") ? null : status, autostart: true, take: take);
 
         float unitWidth = panel ? Panel.WIDTH + 2 * Scene.MARGIN : Scene.WidthOf(kind);
         float unitHeight = panel ? Panel.HeightOf(rows) + 2 * Scene.MARGIN : Scene.HeightOf(kind);
@@ -90,7 +94,10 @@ internal static class Preview
         using var sheet = new Canvas(width * columns, height * sheetRows, 1);
         sheet.Clear(look == Look.Light ? LIGHT_DESKTOP : DARK_DESKTOP);
         using var frame = new Canvas(width, height, scale);
-        var content = new CardContent(kind, Texts.CardTitle(kind, status), Texts.CardLine(kind, status), status.BatteryLeft, status.BatteryRight, look, accent);
+        // Nothing is known about earbuds that are only near: the nearby card has no levels.
+        if (kind == CardKind.Nearby) status = new BudsStatus(status.Name, null, null, null);
+        var content = new CardContent(kind, Texts.CardTitle(kind, status), kind == CardKind.Nearby ? Texts.NearbyLine(take) : Texts.CardLine(kind, status),
+            status.BatteryLeft, status.BatteryRight, look, accent, take, Hot: kind == CardKind.Nearby && args.Contains("hot"));
         var buds = Scene.BudPictures(scale, content);
         for (int i = 0; i < moments.Length; i++)
         {

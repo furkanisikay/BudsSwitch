@@ -2,20 +2,22 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- The Windows version in the name brings Microsoft's own bindings for the Windows Runtime; Nearby.cs
+         needs them to hear Bluetooth LE advertisements. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>BudsSwitch</Product>
     <Description>Auto switch, status and earbud settings for Galaxy Buds on a Windows PC</Description>
 
     <!-- dotnet publish -c Release produces one small native exe that needs no .NET installation.
-         No UI framework and no packages: the app talks to Windows directly, which is what keeps
-         its memory use in single-digit megabytes. -->
+         No UI framework, and no package besides the Windows Runtime bindings above: the app talks to
+         Windows directly, which is what keeps it small. -->
     <PublishAot>true</PublishAot>
     <OptimizationPreference>Size</OptimizationPreference>
     <!-- The app never formats by culture; this leaves the culture data out of the exe. -->

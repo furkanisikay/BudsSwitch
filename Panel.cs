@@ -5,7 +5,7 @@ using static BudsSwitch.Native;
 namespace BudsSwitch;
 
 /// <summary>What a row of the panel does.</summary>
-internal enum PanelAction { History, BluetoothSettings, Autostart, Language, Exit, Noise, OpenPage, Setting, Find, FitTest }
+internal enum PanelAction { History, BluetoothSettings, Autostart, Language, Exit, Noise, OpenPage, Setting, Find, FitTest, Take }
 
 /// <summary>One row of the panel.</summary>
 /// <param name="Glyph">The row's icon, a character of Windows' icon font.</param>

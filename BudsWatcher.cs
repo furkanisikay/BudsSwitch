@@ -10,7 +10,12 @@ internal enum BudsEvent
     SwitchedToThisPc,
     /// <summary>An earbud's battery fell below <see cref="Scene.CRITICAL_BATTERY_PERCENT"/>.</summary>
     LowBattery,
+    /// <summary>The earbuds turned up near this PC without connecting to it.</summary>
+    Nearby,
 }
+
+/// <summary>Whether the earbuds can be asked over to this PC, and how the last request stands.</summary>
+internal enum TakeState { Unavailable, Ready, Asking, NoAnswer }
 
 /// <summary>What is known about the connected earbuds; values are null until the earbuds report them.</summary>
 /// <param name="PlaceLeft">Where the left earbud is, a <see cref="BudsProperties"/> PLACE value.</param>
@@ -18,8 +23,8 @@ internal sealed record BudsStatus(string Name, int? BatteryLeft, int? BatteryRig
     int? PlaceLeft = null, int? PlaceRight = null, NoiseControl? Noise = null, BudsSettings? Settings = null);
 
 /// <summary>
-/// Waits for paired Galaxy Buds to connect to this PC, enables auto switch for it on every connection
-/// (the earbuds forget the flag) and reports battery levels and audio switches.
+/// Waits for paired Galaxy Buds to connect to this PC, enables auto switch for it whenever a connection does
+/// not report the flag, and reports battery levels and audio switches.
 /// Nothing here polls: Windows tells the app window when a Bluetooth device connects or disconnects,
 /// and one thread sleeps in a read on the earbuds' channel. All state lives on the window's thread.
 /// </summary>
@@ -30,7 +35,9 @@ internal sealed unsafe class BudsWatcher
     /// <summary>From the settings thread: what the session knows of the earbuds' settings has changed.</summary>
     public const uint MSG_SETTINGS = WM_APP + 4;
 
-    public const nuint CONNECT_TIMER = 10, RESYNC_TIMER = 11, ANSWER_TIMER = 12;
+    public const nuint CONNECT_TIMER = 10, RESYNC_TIMER = 11, ANSWER_TIMER = 12, TAKE_TIMER = 13;
+    // On 12-11 the link came up within 5 seconds of each of 8 requests, and the channel opened about 2 seconds later.
+    private const uint TAKE_TIMEOUT_MS = 15_000;
     // On 12-10 each of 32 answers came within the second after its message, the second copy of one within two.
     private const uint ANSWER_TIMEOUT_MS = 3000;
 
@@ -65,9 +72,58 @@ internal sealed unsafe class BudsWatcher
         public nint SettingsSocket = INVALID_SOCKET;
         /// <summary>What the settings thread last read; null while that channel is not open.</summary>
         public BudsSettings? Settings;
+        /// <summary>The account value the earbuds hold for this PC, and how many devices they report connected.</summary>
+        public int Account, Devices;
+        /// <summary>Set once <see cref="SettingsChannel.MSG_DEVICE_CLASS"/> has gone out; once per connection.</summary>
+        public bool ClassSent;
+    }
+
+    private static readonly string ACCOUNT_FILE = Path.Combine(Path.GetDirectoryName(Log.FilePath)!, "account");
+    private static readonly string OWNER_ID_FILE = Path.Combine(Path.GetDirectoryName(Log.FilePath)!, "owner-id");
+    private static int? _account, _ownerId;
+
+    /// <summary>
+    /// The account value last seen on a device connected alongside (a phone, or a PC that copied a
+    /// phone's), kept in a file next to the log for connections without that device; 0 when none was seen.
+    /// </summary>
+    private static int KnownAccount => _account ??= Kept(ACCOUNT_FILE);
+
+    /// <summary>
+    /// The id by which the earbuds' advertisement is told from other people's (see <see cref="Nearby"/>),
+    /// last seen on a phone connected alongside and kept like the account value; 0 when none was seen.
+    /// </summary>
+    private static int KnownOwnerId => _ownerId ??= Kept(OWNER_ID_FILE);
+
+    private static int Kept(string file) => File.Exists(file) && int.TryParse(File.ReadAllText(file), out int kept) ? kept : 0;
+
+    private static void Keep(ref int? known, string file, int value)
+    {
+        known = value;
+        try
+        {
+            File.WriteAllText(file, value.ToString());
+            Log.Write($"{Log.DIAGNOSTIC}{Path.GetFileName(file)} kept");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Write($"{Path.GetFileName(file)} NOT kept: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// Tells the earbuds this PC is of the "phone" class, so that they keep it next to another PC.
+    /// Waits until this PC holds an account value and is the only device connected.
+    /// </summary>
+    private static void SendClass(Session session)
+    {
+        nint socket = Volatile.Read(ref session.SettingsSocket);
+        lock (session)
+        {
+            if (session.ClassSent || session.Account == 0 || session.Devices != 1 || socket == INVALID_SOCKET) return;
+            session.ClassSent = true;
+        }
+        Send(session.Name, socket, SettingsChannel.Frame(SettingsChannel.MSG_DEVICE_CLASS, [SettingsChannel.CLASS_PHONE]), "device class sent: phone", "device class NOT sent");
     }
 
     private readonly nint _window;
+    private readonly Nearby _nearby;
     private readonly Dictionary<ulong, string> _candidates = [];
     private nint _radio, _radioNotification, _arrivalNotification;
     private ushort _hostTail;
@@ -83,14 +139,23 @@ internal sealed unsafe class BudsWatcher
     /// <summary>The connected earbuds, or null.</summary>
     public BudsStatus? Status { get; private set; }
 
-    /// <summary>Raised on the window's thread when <see cref="Status"/> changes.</summary>
+    private TakeState _take = TakeState.Ready;
+
+    /// <summary>Whether paired earbuds that are not connected here can be asked over, and how the last request stands.</summary>
+    public TakeState Take => Status is not null || _candidates.Count == 0 ? TakeState.Unavailable : _take;
+
+    /// <summary>Raised on the window's thread when <see cref="Status"/> or <see cref="Take"/> changes.</summary>
     public event Action? StatusChanged;
 
     /// <summary>Raised on the window's thread when something worth a popup happens.</summary>
     public event Action<BudsEvent, BudsStatus>? Notify;
 
     /// <param name="window">The window that receives device notifications, timers and the channel thread's messages.</param>
-    public BudsWatcher(nint window) => _window = window;
+    public BudsWatcher(nint window)
+    {
+        _window = window;
+        _nearby = new Nearby(window);
+    }
 
     public void Start()
     {
@@ -155,6 +220,7 @@ internal sealed unsafe class BudsWatcher
         KillTimer(_window, RESYNC_TIMER);
         KillTimer(_window, ANSWER_TIMER);
         if (_session is { } session) CloseSocket(session);
+        _nearby.Stop();
         CloseRadio("exit");
         if (_arrivalNotification != 0) UnregisterDeviceNotification(_arrivalNotification);
         _arrivalNotification = 0;
@@ -166,6 +232,7 @@ internal sealed unsafe class BudsWatcher
         if (!OpenRadio())
         {
             SetStatus(null);
+            ListenWhileAway();
             return;
         }
         // A session that is running or about to be retried already covers the connection.
@@ -175,10 +242,46 @@ internal sealed unsafe class BudsWatcher
         if (connected == 0)
         {
             _sawDisconnected = true;
+            ListenWhileAway();
             return;
         }
         _attempt = 0;
         StartSession(connected);
+    }
+
+    /// <summary>
+    /// Listens for the earbuds' advertisement exactly while paired earbuds are not connected to this PC:
+    /// that is when a card can offer them, and listening then cannot disturb their audio here.
+    /// </summary>
+    private void ListenWhileAway(bool afterDisconnect = false)
+    {
+        if (_radio != 0 && _session is null && _pendingAddress == 0 && _candidates.Count > 0) _nearby.Listen(KnownOwnerId, afterDisconnect);
+        else _nearby.Stop();
+    }
+
+    /// <summary>Handles <see cref="Nearby.MSG_HEARD"/>.</summary>
+    public void OnHeard(nint what)
+    {
+        if (!_nearby.OnHeard(what, Environment.TickCount64)) return;
+        if (Take is TakeState.Ready or TakeState.NoAnswer) Notify?.Invoke(BudsEvent.Nearby, new BudsStatus(_candidates.Values.First(), null, null, null));
+        else Log.Write($"{Log.DIAGNOSTIC}no card for the earbuds nearby: {Take}");
+    }
+
+    /// <summary>
+    /// Asks Windows to connect the paired earbuds to this PC. Whether a device that has them stays
+    /// connected is the earbuds' decision; see "Two PCs" in docs/PROTOCOL.md.
+    /// </summary>
+    public void TakeHere()
+    {
+        if (Take is not (TakeState.Ready or TakeState.NoAnswer)) return;
+        // ponytail: the first paired pair. A choice between pairs when someone has two.
+        string name = _candidates.Values.First();
+        _take = TakeState.Asking;
+        // Activating the audio drivers can take a moment; the window's thread does not wait for it.
+        new Thread(() => Log.Write($"{name}: asked over to this PC, {BtAudio.RequestConnect(name)} audio driver(s) took the request"))
+            { IsBackground = true, Name = "earbuds connect" }.Start();
+        SetTimer(_window, TAKE_TIMER, TAKE_TIMEOUT_MS, 0);
+        StatusChanged?.Invoke();
     }
 
     /// <summary>Resyncs shortly, once the radio has had time to settle.</summary>
@@ -190,6 +293,12 @@ internal sealed unsafe class BudsWatcher
         if (id == RESYNC_TIMER)
         {
             Resync();
+        }
+        else if (id == TAKE_TIMER)
+        {
+            _take = Status is null ? TakeState.NoAnswer : TakeState.Ready;
+            if (Status is null) Log.Write("the earbuds did not come over");
+            StatusChanged?.Invoke();
         }
         else if (id == ANSWER_TIMER && _session is { } session)
         {
@@ -314,6 +423,7 @@ internal sealed unsafe class BudsWatcher
                 if (!IsConnected(session.Address))
                 {
                     _sawDisconnected = true;
+                    ListenWhileAway(afterDisconnect: true);
                     break;
                 }
                 // Still connected but the channel is gone: try again a few times, then wait for the next event.
@@ -350,12 +460,14 @@ internal sealed unsafe class BudsWatcher
         }
         // Wake the channel thread now instead of waiting for its read to notice.
         if (_session is { } session && session.Address == address) CloseSocket(session);
+        ListenWhileAway(afterDisconnect: true);
     }
 
     private void ConnectSoon(ulong address, uint delay)
     {
         _pendingAddress = address;
         SetTimer(_window, CONNECT_TIMER, delay, 0);
+        ListenWhileAway();
     }
 
     private void StartSession(ulong address)
@@ -363,6 +475,7 @@ internal sealed unsafe class BudsWatcher
         _pendingAddress = 0;
         var session = new Session(++_lastSessionId, address, _candidates[address], _sawDisconnected);
         _session = session;
+        ListenWhileAway();
         nint window = _window;
         ushort hostTail = _hostTail;
         new Thread(() => RunSession(session, window, hostTail)) { IsBackground = true, Name = "earbuds channel" }.Start();
@@ -420,6 +533,7 @@ internal sealed unsafe class BudsWatcher
         if (_radioNotification != 0) UnregisterDeviceNotification(_radioNotification);
         CloseHandle(_radio);
         _radio = _radioNotification = 0;
+        _nearby.Stop();
         Log.Write($"radio closed: {reason}");
     }
 
@@ -494,6 +608,7 @@ internal sealed unsafe class BudsWatcher
             // The first channel may have gone while this one was opening; nobody else would close it then.
             if (Volatile.Read(ref session.Socket) == INVALID_SOCKET) return;
             Log.Write($"{session.Name}: settings channel open");
+            SendClass(session);
 
             Publish(new BudsSettings());
             byte* chunk = stackalloc byte[READ_CHUNK_BYTES];
@@ -585,7 +700,8 @@ internal sealed unsafe class BudsWatcher
         var properties = new BudsProperties();
         int? flag = null;
         bool? ownsAudio = null;
-        bool written = false;
+        bool written = false, accountWritten = false;
+        int? reported = null;
         long writeAt = Environment.TickCount64 + SETTLE_MS;
 
         while (true)
@@ -609,7 +725,14 @@ internal sealed unsafe class BudsWatcher
                 {
                     written = true;
                     if (flag != Smep.AUTO_SWITCH_ENABLED)
+                    {
                         Send(Smep.EnableAutoSwitchFrame, $"auto-switch flag written (was: {flag?.ToString() ?? "unknown"})", "auto-switch flag NOT written");
+                        // The short frame that sets the flag clears the value (seen on 12-11).
+                        session.Account = 0;
+                    }
+                    // Not left to the next state frame: earbuds taken out of the case sent none after this
+                    // point, and the other PC joined 5 seconds later (12-11).
+                    WriteAccount();
                     // Earbuds that were already connected when the app started say nothing until something
                     // changes. Asked after the flag, so that the flag never depends on how they take the question.
                     Send(Smep.ReadStatesFrame, "state read requested", "state read NOT requested");
@@ -636,6 +759,17 @@ internal sealed unsafe class BudsWatcher
             {
                 if (Smep.TryReadHostState(frame, hostTail, out HostState state))
                 {
+                    if (state.OtherAccount != 0 && state.OtherAccount != KnownAccount) Keep(ref _account, ACCOUNT_FILE, state.OtherAccount);
+                    if (state.OwnerId != 0 && state.OwnerId != KnownOwnerId) Keep(ref _ownerId, OWNER_ID_FILE, state.OwnerId);
+                    if (state.Account != reported)
+                    {
+                        reported = state.Account;
+                        Log.Write($"{session.Name}: account value: {(reported != 0 ? "held" : "none")}");
+                    }
+                    // A report of none after this PC wrote the value may be older than the write.
+                    if (state.Account != 0 || !accountWritten) session.Account = state.Account;
+                    if (written) WriteAccount();
+                    SendClass(session);
                     if (state.AutoSwitchVersion != flag)
                     {
                         flag = state.AutoSwitchVersion;
@@ -659,7 +793,11 @@ internal sealed unsafe class BudsWatcher
                     // Every frame is listed until it is known which values the earbuds send and what they mean; drop this line then.
                     Log.Write($"{Log.DIAGNOSTIC}{Smep.Describe(frame)}");
                     if (properties.ConnectedDevices != devices)
+                    {
                         Log.Write($"{session.Name}: connected devices: {properties.ConnectedDevices}");
+                        session.Devices = properties.ConnectedDevices ?? 0;
+                        SendClass(session);
+                    }
                     if ((properties.BatteryLeft, properties.BatteryRight) != levels)
                         Log.Write($"{session.Name}: battery left {properties.BatteryLeft?.ToString() ?? "-"}, right {properties.BatteryRight?.ToString() ?? "-"}");
                     // The history reads this line to tell earbuds put away from a link that dropped.
@@ -674,7 +812,16 @@ internal sealed unsafe class BudsWatcher
             if (changed) Post(flags | (written ? FLAG_SETTLED : 0));
         }
 
-        void Send(ReadOnlySpan<byte> frame, string done, string failed) => BudsWatcher.Send(session.Name, socket, frame, done, failed);
+        bool Send(ReadOnlySpan<byte> frame, string done, string failed) => BudsWatcher.Send(session.Name, socket, frame, done, failed);
+
+        // Once per connection, and only after the flag is settled. Taken as held from the write on,
+        // so that the device class does not wait for the earbuds to report the value back.
+        void WriteAccount()
+        {
+            if (accountWritten || KnownAccount == 0 || session.Account == KnownAccount) return;
+            accountWritten = true;
+            if (Send(Smep.AccountFrame(KnownAccount), "account value written", "account value NOT written")) session.Account = KnownAccount;
+        }
 
         static string Place(int? place) => place switch
         {
