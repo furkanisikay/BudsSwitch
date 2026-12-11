@@ -1,0 +1,130 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+BudsSwitch is a Windows tray app that gives Galaxy Buds auto switch, battery, settings and a "Connect" card on a
+PC that is not a Samsung one. It is one Native AOT executable (.NET 10, `win-x64`), written straight against
+Win32 and GDI+ with no UI framework. It has been used on one pair of earbuds, one phone and two PCs, which is why
+the documentation is strict about what was measured and what was only read.
+
+## Commands
+
+Run these from PowerShell in the repository root.
+
+```powershell
+$env:PATH += ';C:\Program Files (x86)\Microsoft Visual Studio\Installer'   # the Native AOT linker is found through vswhere
+dotnet run -c Debug -- --selftest                                          # every check; the exit code is the number of failures
+dotnet publish -c Release -o publish                                       # the executable that is released
+dotnet run -c Debug -- --render nearby dark english out.png                # a picture of a card, the panel or a settings page
+```
+
+- There is no test framework. `SelfTest.cs` holds every check as `Check("Method_Scenario_Expected", condition)`
+  and they all run together; there is no way to run one alone.
+- The app is a `WinExe`, so a console shows nothing. To read the lines, pipe them:
+  `cmd /c "bin\Debug\net10.0-windows10.0.19041.0\win-x64\BudsSwitch.exe --selftest 2>&1 | findstr FAIL"`.
+- `--selftest` and `--render` exist only in a Debug build (`#if DEBUG`). Keep it that way: the released program
+  carries no test or demo mode. The usage of `--render` is in the summary of `Preview.Render`.
+- Only one copy runs at a time (a named mutex), so exit the installed app before starting a build by hand.
+- Run the self-test before proposing a commit, and publish Release as well when `Native.cs`, the project file or
+  anything touching the Windows Runtime changed: the checks run on the JIT build, the release is AOT.
+
+## Architecture
+
+- **One window thread.** `Program.cs` owns a hidden window that receives tray, timer and Bluetooth messages.
+  Every window and all state shown to the user live on that thread.
+- **Background threads only post.** `BudsWatcher` runs one thread per connection for the auto switch channel and
+  one for the settings channel; `Nearby` is called on a Windows thread pool thread. None of them touches UI
+  state: each packs what it knows into a window message (`MSG_*`, `WM_APP + 1..5`) and posts it.
+- **Two Bluetooth channels and one advertisement.** `Smep.cs` builds and parses the auto switch channel's
+  frames, `Settings.cs` models the settings channel and decides what may be sent (`SettingsChannel.MaySend`),
+  `Nearby.cs` reads the Bluetooth LE advertisement behind the Connect card, and `BtAudio.cs` asks Windows' own
+  audio drivers to connect. The parsers are pure functions so the self-test can feed them captured frames.
+- **Drawing.** `Scene.cs` draws cards onto a `Canvas` (GDI+, per-pixel alpha) and holds the layout numbers;
+  `Card`, `Panel`, `SettingsWindow` and `History` are layered windows that show such a canvas. `Preview.cs`
+  renders the same code to a PNG, which is how the pictures in the README are made.
+- **`docs/PROTOCOL.md` is the source of truth** for the wire formats and for what was measured on real
+  earbuds. Read the relevant section before changing a parser, and update it in the same change.
+
+## Rules of this project
+
+### Anything sent to the earbuds
+
+- The app sends only what "What it sends to your earbuds" in `README.md` lists, and `SettingsChannel.MaySend`
+  refuses the rest in code. A new kind of frame is a write to someone's hardware: describe the frame and what it
+  could do, and get the owner's go-ahead before it is sent even once.
+- Factory reset, restart, pairing mode, firmware, debug and trace commands stay out of the code entirely.
+- Tests on the real earbuds interrupt someone's audio. Ask before anything that connects, disconnects or moves
+  them, say which windows open and which processes restart, and read the outcome from the log
+  (`%LOCALAPPDATA%\BudsSwitch\budsswitch.log`; lines that start with `DIAG ` are diagnostics).
+
+### Private values
+
+- The log and any capture hold the earbuds' name, Bluetooth address ends, a serial number, an account value and
+  an owner id. Mask them when printing log lines, and keep them out of the repository, commit messages and
+  replies. The log itself is never committed.
+- Captured frames used in `SelfTest.cs` are sanitized first: addresses end in `11 AA` (PC) and `22 BB` (phone),
+  the phone's two values are `33 CC` and `44 DD`, and the checksum is recomputed.
+- The app logs values longer than two bytes by length only and logs nothing of an advertisement. New log lines
+  follow the same rule, because users attach this log to public issues.
+
+### Evidence
+
+- A sentence about behaviour says where it comes from: measured on real earbuds (with the date and how many
+  times), read from a source or from firmware, or only rendered. One observation is written as one observation.
+- When something was not tried, add it to "What was not measured" in `docs/PROTOCOL.md` or to "Known limits" in
+  the README instead of leaving it out.
+- A constant that came from a measurement carries a one-line comment with the numbers and the date, as the
+  timeouts in `BudsWatcher.cs` do.
+
+### Sources
+
+- GalaxyBudsClient is GPL-3.0 and this project is AGPL-3.0: learn what a message means from it, write the code
+  yourself, and credit the source in "Acknowledgements".
+- Firmware files and disassembly stay out of the repository. Describe a finding in your own words.
+- Use documented Windows APIs only, and name the Microsoft Learn page in the type's summary, as `BtAudio.cs`
+  does. Declarations go in `Native.cs` with `LibraryImport`; the self-test checks structure sizes against the
+  SDK headers.
+
+### Interface
+
+- After changing anything that is drawn, render it and look at the picture before calling it done: light, dark
+  and `contrast`, Turkish and `english`. The cards are excluded from screen capture, so a screenshot shows
+  nothing; `--render` is the only way to see one.
+- Every text the user reads goes into `Texts.cs` in both languages. The self-test checks the contrast of each
+  palette's colors (the `Palette_*` and `Readable_*` checks: 4.5 for text, 3 for graphics), so a new color pair
+  needs a check there.
+- The app does nothing while idle: no polling, no repeating timer, no animation that outlives its event, and no
+  drawing resources held while nothing is on screen. A change that adds background work states its cost in
+  memory and processor time, measured on the published executable.
+
+### Code
+
+- Constants are `UPPER_SNAKE`, private fields `_camelCase`, and every type and member has the narrowest access
+  that works. XML doc summaries are one plain sentence about what the thing is for.
+- Comments are ASCII English and exist for reasons the code cannot show: why this number, why this order, which
+  failure made it necessary. Match the tone of the neighbouring comments.
+- Prefer the smallest change: an expression, then a local function, then a private method on an existing type.
+  A new type or file needs a reason that exists today.
+- A deliberate shortcut is marked with a `ponytail:` comment that names its ceiling and what to do when it is
+  reached.
+
+### Documentation
+
+- `README.md` and `README.tr.md` say the same thing; change both together. `docs/PROTOCOL.md` is English only.
+- Size, memory and timing claims in the documentation are measured numbers. Re-measure them when a change could
+  move them.
+
+### Commits and releases
+
+- Commit headers are Conventional Commits in English and describe the effect for someone using the app, for
+  example `fix: the connect card no longer appears twice`. Show the header and body to the owner and wait for
+  approval before committing.
+- Stage files by name. Untracked files such as new sources and pictures under `docs/images` are easy to miss.
+- Every push to `main` runs `.github/workflows/ci.yml`. If `<Version>` in `BudsSwitch.csproj` names a version
+  with no release yet, that same run publishes a public release, with no dry run. Change the version only in the
+  commit that is meant to be released, and say so when asking for approval.
+- Tags and releases are made by the workflow. Force pushes and hand-made tags need the owner's explicit request.
+- The repository's local git identity is a GitHub noreply address. Commit from the command line with it, not
+  through GitHub's web editor, which would publish the account's real address.

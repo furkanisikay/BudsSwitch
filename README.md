@@ -171,8 +171,9 @@ two bytes of each with `owner-id`, and keeps and logs nothing of an advertisemen
   device connected alongside lets go. A PC the earbuds have just left shows no card if the case was closed for
   less than 20 seconds. The button was only ever pressed with the phone's Bluetooth off: with a phone and
   another computer connected it adds a third device, and which one the earbuds then drop was not measured.
-  What the card shows when the earbuds do not answer was only rendered. Listening shares the Bluetooth adapter's radio time; what that costs Wi-Fi on the same
-  chip was not measured, and there is no switch to turn the card off yet.
+  What the card shows when the earbuds do not answer was only rendered. Listening shares the Bluetooth
+  adapter's radio time; what that costs Wi-Fi on the same chip was not measured, and there is no switch to turn
+  the card off yet.
 - What the row shows when the earbuds are off or out of range ("No answer, try again" after 15 seconds) was not
   tried on real earbuds.
 - If the Bluetooth adapter does not tell Windows about a drop, the app cannot notice it either: it sends the
