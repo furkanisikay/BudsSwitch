@@ -62,8 +62,7 @@ Kişisel bir proje; yalnız tek bir düzende kullanıldı ve ölçüldü:
 | Telefon | Galaxy S24 FE |
 | Bilgisayar | Windows 11'li iki bilgisayar; çoğu, Realtek RTL8852AE Bluetooth kartı olanında |
 
-Başka hiçbir şeyle denenmedi. Uygulama kulaklığı eşleşmiş adındaki "Buds" sözcüğünden tanır; başka modelleri de
-görür, ama ayarlar yalnız durum mesajı Buds2 Pro düzenindeyse sunulur. Başka modellerden gelen bildirimlere
+Başka hiçbir şeyle denenmedi. Uygulama Galaxy Buds adaylarını eşleşmiş addaki "Buds" sözcüğüyle bulur. Otomatik yazma için geçerli protokol yanıtı, ayarlar için tanınan durum mesajı gerekir. Diğer markaların eşleşmiş ses cihazları panelden seçilip Windows üzerinden bağlantı istenebilir. Windows bağlı cihaz için pil yüzdesi sağlıyorsa panel ve tepsi simgesi açıklaması bunu gösterir. Başka modellerden gelen bildirimlere
 açığım.
 
 Her şey gerçek kulaklıkta doğrulanmadı. Hangi mesajın kulaklıkta değiştirilip geri geldiğinin görüldüğü, hangisinin
@@ -142,7 +141,7 @@ bağlantısını bildirdiği her cihazın Bluetooth adresinin son iki baytı var
 gönderdiği iki bayttan uzun değerlerin (ad, adres, seri numarası) yalnız uzunluğu yazılır. Günlüğü bir kayda
 eklemeden önce gözden geçir.
 
-Günlüğün yanında iki küçük dosya durur: `account` ve `owner-id`; her biri kulaklığın, yanında bağlı bir telefon
+Günlüğün yanında her cihaza özel `account-<adres>` ve `owner-id-<adres>` dosyaları durur; her biri kulaklığın, yanında bağlı bir telefon
 için gösterdiği iki baytlık bir sayıdır (Bilinen sınırlar'a bak). Eşleşmiş kulaklık bağlı değilken uygulama
 Windows'a Galaxy Buds'ın yaydığı yayını dinletir. Yakındaki başkalarının kulaklıkları da aynı türden yayın yapar;
 uygulama her yayının iki baytını `owner-id` ile karşılaştırır ve kendi kulaklığınınki de içinde olmak üzere hiçbir
@@ -150,12 +149,14 @@ yayından bir şey saklamaz, günlüğe de yazmaz.
 
 ## Bilinen sınırlar
 
-- Kulaklık yalnız adından tanınır. Windows'ta adı değiştirilip içinden "Buds" çıkarılırsa bulunmaz.
+- Samsung özellikleri için adda "Buds" bulunmalı, otomatik yazma için geçerli protokol yanıtı alınmalıdır; ad üretici kimliğini kanıtlamaz.
+- Genel bağlantı listesi Bluetooth ses/video sınıfını ve Windows ses aygıtı adını kullanır; bazı cihazlar görünmeyebilir veya isteği kabul etmeyebilir. Aynı adlı cihazlar seçilemez.
+- Eski `account` ve `owner-id` dosyaları kullanılmaz. Her kulaklık için değerleri öğrenmek üzere telefonu yanında yeniden bağlayın; eski günlükler ve dosyalar otomatik silinmez.
 - Telefon menzilden çıkıp geri gelince kulaklığa kendiliğinden bağlanmayabilir.
 - İki bilgisayar ancak uygulama yanında bağlı bir telefon (ya da telefonu görmüş başka bir bilgisayar) gördükten
   sonra birlikte bağlı kalır ve ses aralarında geçer: kulaklık "bilgisayar" sınıfındaki iki cihazdan birini
   bırakır; uygulama bu yüzden kulaklığa bu bilgisayarın "telefon" sınıfında olduğunu söyler, bu da yalnız öyle bir
-  cihazın taşıdığı hesap değeriyle geçerlidir. Uygulama bu iki baytlık değeri günlüğünün yanındaki `account`
+  cihazın taşıdığı hesap değeriyle geçerlidir. Uygulama bu iki baytlık değeri günlüğünün yanındaki cihaza özel hesap
   dosyasında saklar. 12-11'de iki bilgisayarla ölçüldü: ikisi de bağlıyken ses iki buçuk saat boyunca aralarında
   geçti; denendiği bir dakika boyunca telefon da bunlardan birinin yanında bağlı kaldı. Değer yokken ikinci
   bilgisayar yine birincinin yerini alır. Kulaklığın ikiden çok bağlantı tuttuğu hiç görülmedi; bu yüzden telefon

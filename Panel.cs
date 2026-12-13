@@ -5,7 +5,7 @@ using static BudsSwitch.Native;
 namespace BudsSwitch;
 
 /// <summary>What a row of the panel does.</summary>
-internal enum PanelAction { History, BluetoothSettings, Autostart, Language, Exit, Noise, OpenPage, Setting, Find, FitTest, Take }
+internal enum PanelAction { History, BluetoothSettings, Autostart, Language, Exit, Noise, OpenPage, Setting, Find, FitTest, Take, ConnectAudio }
 
 /// <summary>One row of the panel.</summary>
 /// <param name="Glyph">The row's icon, a character of Windows' icon font.</param>
@@ -19,7 +19,7 @@ internal enum PanelAction { History, BluetoothSettings, Autostart, Language, Exi
 /// <param name="Checked">In the keyboard menu, marks the current one among rows that are the values of a list; null for any other row.</param>
 /// <param name="Enabled">False draws the row quietly and makes it do nothing.</param>
 internal readonly record struct PanelRow(PanelAction Action, string Glyph, string Label, bool? On = null, bool StartsGroup = false,
-    string[]? Choices = null, int Selected = 0, bool OpensElsewhere = false, int Id = 0, string? Value = null, bool? Checked = null, bool Enabled = true)
+    string[]? Choices = null, int Selected = 0, bool OpensElsewhere = false, int Id = 0, string? Value = null, bool? Checked = null, bool Enabled = true, bool Busy = false)
 {
     /// <summary>Whether the panel stays open after a click, to show the row's new state.</summary>
     public bool KeepsPanelOpen => Action is not (PanelAction.History or PanelAction.BluetoothSettings or PanelAction.Exit or PanelAction.OpenPage);
@@ -122,6 +122,7 @@ internal sealed unsafe class Panel
         Draw();
         Place();
         IsOpen = true;
+        UpdateAnimation();
         Enter(0, _y < _work.Top ? -1 : 1, OPEN_MS, 0, activate: true);
     }
 
@@ -131,6 +132,7 @@ internal sealed unsafe class Panel
         if (!IsOpen) return;
         _status = status;
         _rows = rows;
+        UpdateAnimation();
         if (_hovered >= rows.Length) _hovered = -1;
         Draw();
         Place();
@@ -171,6 +173,7 @@ internal sealed unsafe class Panel
     {
         if (!IsOpen) return;
         IsOpen = false;
+        KillTimer(Handle, 1);
         _closedAt = Environment.TickCount64;
         ShowWindow(Handle, SW_HIDE);
         _canvas?.Dispose();
@@ -179,11 +182,23 @@ internal sealed unsafe class Panel
         SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);
     }
 
+    private void UpdateAnimation()
+    {
+        int animation = 0;
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animation, 0);
+        if (animation != 0 && _rows.Any(row => row.Busy)) SetTimer(Handle, 1, 180, 0);
+        else KillTimer(Handle, 1);
+    }
+
     /// <summary>Handles the panel window's messages.</summary>
     public nint WindowProc(uint message, nint wParam, nint lParam)
     {
         switch (message)
         {
+            case WM_TIMER when wParam == 1 && IsOpen:
+                Draw();
+                Show(0, 0, 255, whole: true);
+                return 0;
             case WM_MOUSEMOVE:
                 if (!_trackingMouse)
                 {
@@ -238,7 +253,17 @@ internal sealed unsafe class Panel
     {
         const float x = Scene.MARGIN, y = Scene.MARGIN, center = Scene.MARGIN + WIDTH / 2;
         canvas.Text(status?.Name ?? Texts.NotConnected, canvas.Font(16, semibold: true), x + 20, y + 16, WIDTH - 40, 24, palette.Text, Canvas.ALIGN_CENTER);
-        if (status is null)
+        if (status is { Generic: true })
+        {
+            canvas.Text(Texts.Connected, canvas.Font(13, semibold: false), x + 20, y + 42, WIDTH - 40, 20, palette.Secondary, Canvas.ALIGN_CENTER);
+            canvas.Text("", canvas.IconFont(48), center - 40, y + 67, 80, 64, Scene.Readable(accent, palette), Canvas.ALIGN_CENTER);
+            if (status.Battery is int battery)
+            {
+                canvas.Text($"{Texts.Battery}  {battery}%", canvas.Font(14, semibold: true), x + 20, y + 137, WIDTH - 40, 22, palette.Text, Canvas.ALIGN_CENTER);
+                Scene.DrawLevel(canvas, center - 56, y + 167, 112, battery, 1, palette);
+            }
+        }
+        else if (status is null)
         {
             Scene.DrawBud(canvas, center - BUD_OFFSET, y + BUD_Y + 4, BUD_SIZE, mirrored: false, palette, ghost: true);
             Scene.DrawBud(canvas, center + BUD_OFFSET, y + BUD_Y + 4, BUD_SIZE, mirrored: true, palette, ghost: true);
@@ -297,6 +322,14 @@ internal sealed unsafe class Panel
             uint quiet = row.Enabled || look == Look.Contrast ? palette.Secondary : Scene.Fade(palette.Secondary, DISABLED_OPACITY);
             // What stands at the row's end, from the edge inwards; the label gets the room that is left.
             float end = right;
+            if (row.Busy)
+            {
+                end -= 30;
+                int phase = (int)(Environment.TickCount64 / 180 % 3);
+                for (int dot = 0; dot < 3; dot++)
+                    canvas.FillCircle(end + dot * 8, rowY + ROW_HEIGHT / 2, dot == phase ? 3 : 2, dot == phase ? accent : palette.Secondary);
+                end -= 5;
+            }
             if (row.On is bool on)
             {
                 DrawSwitch(canvas, end -= 40, rowY + ROW_HEIGHT / 2 - 10, on, palette, accent);

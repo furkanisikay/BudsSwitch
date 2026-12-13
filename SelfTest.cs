@@ -431,6 +431,30 @@ internal static class SelfTest
         taken = Smep.TakeFrames(buffer);
         Check("TakeFrames_CorruptedFrame_IsDroppedAndNextFrameSurvives", taken.Count == 1 && taken[0].AsSpan().SequenceEqual(first));
 
+        Check("MatchesEndpoint_RequiresTheWholeDeviceName",
+            BtAudio.MatchesEndpoint("Headphones (My Buds)", "My Buds")
+            && BtAudio.MatchesEndpoint("My Buds", "my buds")
+            && !BtAudio.MatchesEndpoint("Headphones (My Buds Pro)", "My Buds")
+            && !BtAudio.MatchesEndpoint("Headphones (My Buds)", ""));
+
+        BudsWatcher.AudioDevice[] audioDevices = [new("JBL", false), new("Headphones", true)];
+        Check("Display_ConnectedAudioAndGalaxyStatus_AreDistinguished",
+            BudsWatcher.Display(null, audioDevices) is { Name: "Headphones", Generic: true }
+            && BudsWatcher.Display(null, [new("JBL", false)]) is null
+            && BudsWatcher.Display(Preview.SAMPLE, audioDevices) == Preview.SAMPLE);
+
+        var beforeReorder = new Dictionary<ulong, BudsWatcher.AudioDevice> { [10] = new("JBL", false, 7), [20] = new("Other", false, 8) };
+        var afterReorder = new Dictionary<ulong, BudsWatcher.AudioDevice> { [20] = beforeReorder[20], [10] = beforeReorder[10] };
+        Check("AudioAddress_ReorderingOrRemoval_NeverChangesTheTarget",
+            BudsWatcher.AudioAddress(beforeReorder, 7) == 10 && BudsWatcher.AudioAddress(afterReorder, 7) == 10
+            && BudsWatcher.AudioAddress(afterReorder.Where(entry => entry.Key != 10), 7) == 0);
+
+        Check("ContainsAddress_RequiresWholeBluetoothAddress",
+            BluetoothBattery.ContainsAddress(@"BTHENUM\PROFILE\7&0&742A8A8DF08C_C000", "742A8A8DF08C")
+            && !BluetoothBattery.ContainsAddress(@"BTHENUM\PROFILE\A742A8A8DF08C0", "742A8A8DF08C"));
+        Check("Display_GenericBattery_IsNotReportedAsAnEarbudSide",
+            BudsWatcher.Display(null, [new("JBL", true, Battery: 40)]) is { Generic: true, Battery: 40, BatteryLeft: null });
+
         CheckLayouts();
         CheckDrawing();
 

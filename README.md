@@ -65,8 +65,7 @@ This is a personal project that has been used and measured on exactly one setup:
 | Phone | Galaxy S24 FE |
 | PC | Two with Windows 11; most of it on one with a Realtek RTL8852AE Bluetooth adapter |
 
-Nothing else has been tried. The app finds the earbuds by the word "Buds" in their paired name, so other models
-will be picked up, but settings are offered only when the status message has the Buds2 Pro layout.
+Nothing else has been tried. The app finds Galaxy Buds candidates by "Buds" in their paired name. Automatic writes require a valid protocol response, and settings require a recognized status layout. Renamed devices may not be recognized. Paired audio devices from other brands can be selected in the panel to request a Windows connection. When Windows exposes a battery percentage for a connected device, the panel and tray tooltip show it.
 Reports from other models are welcome.
 
 Not everything was verified on the real earbuds. [docs/PROTOCOL.md](docs/PROTOCOL.md) lists, message by message,
@@ -146,19 +145,21 @@ Bluetooth address of this PC and of every device Windows reports a connection fo
 auto switch channel that are longer than two bytes (names, addresses, serial numbers) are logged by length only.
 Look through the log before you attach it to an issue.
 
-Two small files sit next to the log: `account` and `owner-id`, each a two-byte number the earbuds showed for a
+Device-specific `account-<address>` and `owner-id-<address>` files sit next to the log, each holding a two-byte number the earbuds showed for a
 phone connected alongside (see Known limits). While paired earbuds are not connected, the app has Windows listen
 for the advertisement Galaxy Buds broadcast. Other people's earbuds nearby send the same kind; the app compares
 two bytes of each with `owner-id`, and keeps and logs nothing of an advertisement, its own earbuds' included.
 
 ## Known limits
 
-- The earbuds are recognized by name only. Rename them in Windows to something without "Buds" and they are not found.
+- Samsung-specific features use a paired name containing "Buds"; automatic writes require a valid protocol response. Device names can be changed and do not prove manufacturer identity.
+- The general connection list uses the Bluetooth audio/video device class and Windows audio endpoint names. Some devices may not appear or accept a connection request; duplicate paired names are disabled. A request is not proof of connection.
+- Legacy `account` and `owner-id` files are ignored; reconnect alongside the phone to learn values separately for each pair. Existing logs and old files are not deleted automatically.
 - When the phone leaves range and comes back it may not reconnect to the earbuds by itself.
 - Two computers stay connected together, and sound switches between them, only once the app has seen a phone
   (or another PC that has) connected alongside: the earbuds drop one of two "computer" class devices, so the app
   tells them this PC is of the "phone" class, and that only holds with the account value such a device carries.
-  The app keeps that two-byte value in a file named `account` next to its log. Measured on 12-11 with two PCs:
+  The app keeps that two-byte value in a device-specific file next to its log. Measured on 12-11 with two PCs:
   sound moved between them over two and a half hours with both connected, and a phone stayed next to one of
   them for the minute it was tried. Without the value, a second computer still takes the first one's place. The
   earbuds were never seen holding more than two connections, so a phone and two computers cannot all stay; one

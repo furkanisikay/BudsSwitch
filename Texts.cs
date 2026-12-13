@@ -36,6 +36,7 @@ internal static class Texts
     /// <summary>Each language under its own name, so that someone who cannot read the current one still finds theirs.</summary>
     public static readonly string[] LanguageNames = ["Türkçe", "English"];
 
+    public static string Battery => _turkish ? "Pil" : "Battery";
     public static string Connected => _turkish ? "Bağlandı" : "Connected";
     public static string SwitchedToThisPc => _turkish ? "Ses bu bilgisayara geçti" : "Audio switched to this PC";
     public static string Case => _turkish ? "Kutu" : "Case";
@@ -178,7 +179,9 @@ internal static class Texts
     };
 
     /// <summary>Everything known about the earbuds on up to three lines, for the tray icon's tooltip.</summary>
-    public static string Tooltip(BudsStatus? status) => status is null
+    public static string Tooltip(BudsStatus? status) => status is { Generic: true, Battery: int battery }
+        ? $"{status.Name}\n{Battery}: {battery}%\n{Connected}"
+        : status is null
         ? $"{Program.APP_NAME}\n{NotConnected}"
         : string.Join('\n', new[] { status.Name, Levels(status), StatusLine(status) }.Where(line => line is not null));
 

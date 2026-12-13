@@ -86,8 +86,8 @@ internal static unsafe class Program
         _tray.Add(null);
         _watcher.StatusChanged += () =>
         {
-            _tray.Update(_watcher.Status);
-            _panel.Refresh(_watcher.Status, Rows());
+            _tray.Update(_watcher.DisplayStatus);
+            _panel.Refresh(_watcher.DisplayStatus, Rows());
             _settings?.Refresh(_watcher.Status);
             _card.TakeChanged(_watcher.Take);
         };
@@ -194,7 +194,7 @@ internal static unsafe class Program
 
             // The taskbar may have changed between light and dark.
             case WM_SETTINGCHANGE when lParam != 0 && Marshal.PtrToStringUni(lParam) == "ImmersiveColorSet":
-                _tray!.Update(_watcher!.Status);
+                _tray!.Update(_watcher!.DisplayStatus);
                 return 0;
 
             case MSG_TRAY:
@@ -249,11 +249,16 @@ internal static unsafe class Program
         // Opening the panel is also the way to make the app look again, should an event ever be missed.
         _watcher!.Resync();
         Log.Write("panel opened");
-        _panel.Open(_watcher.Status, Rows(), _tray!.Anchor());
+        _panel.Open(_watcher.DisplayStatus, Rows(), _tray!.Anchor());
     }
 
     /// <summary>The panel's rows in their current state.</summary>
-    private static PanelRow[] Rows() => Rows(_watcher?.Status, IsAutostartEnabled(), take: _watcher?.Take ?? TakeState.Unavailable);
+    private static PanelRow[] Rows() => [
+        .. (_watcher?.AudioDevices ?? []).Select(device => new PanelRow(PanelAction.ConnectAudio, TAKE_GLYPH,
+            _watcher!.AudioLabel(device), Id: device.Id, Busy: device.Busy,
+            Enabled: !device.Connected && !device.Busy && _watcher.AudioDevices.Count(value => value.Name.Equals(device.Name, StringComparison.OrdinalIgnoreCase)) == 1)),
+        .. Rows(_watcher?.Status, IsAutostartEnabled(), take: _watcher?.Take ?? TakeState.Unavailable)
+    ];
 
     /// <summary>What a click on a setting's row sends: a switch turns over, a list takes the value picked.</summary>
     private static SettingMessage[] MessagesFor(BudsSetting setting, byte[] extended, int choice) =>
@@ -312,8 +317,8 @@ internal static unsafe class Program
         .. take == TakeState.Unavailable ? [] : (PanelRow[])[new(PanelAction.Take, TAKE_GLYPH,
             take switch { TakeState.Asking => Texts.Connecting, TakeState.NoAnswer => Texts.TakeAgain, _ => Texts.TakeEarbuds }, Enabled: take != TakeState.Asking)],
         // Offered only while the earbuds take the request. It belongs to them, so the app's own rows start a new group.
-        .. status is { Settings: not null }
-            ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)] : [],
+        .. BudsSetting.Knows(status?.Settings?.Confirmed)
+            ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status?.Noise ?? -1)] : [],
         .. BudsSetting.Knows(status?.Settings?.Extended)
             ? (PanelRow[])[new(PanelAction.OpenPage, EARBUD_SETTINGS_GLYPH, Texts.EarbudSettings, Id: BudsSetting.PAGE_EARBUDS)] : [],
         new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings: not null } || take != TakeState.Unavailable),
@@ -331,7 +336,7 @@ internal static unsafe class Program
         _watcher!.Resync();
         Log.Write("menu opened");
         nint menu = CreatePopupMenu();
-        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, Texts.MenuHeader(_watcher.Status));
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, Texts.MenuHeader(_watcher.DisplayStatus));
         AppendMenuW(menu, MF_SEPARATOR, 0, null);
         AppendRows(menu, Rows(), _watcher.Status);
 
@@ -400,6 +405,9 @@ internal static unsafe class Program
             case PanelAction.Take:
                 _watcher.TakeHere();
                 break;
+            case PanelAction.ConnectAudio:
+                _watcher.ConnectAudio(id);
+                break;
             case PanelAction.History:
                 Log.Write("history opened");
                 OpenHistory();
@@ -412,7 +420,7 @@ internal static unsafe class Program
                 break;
             case PanelAction.Language:
                 Texts.Turkish = choice == 0;
-                _tray!.Update(_watcher!.Status);
+                _tray!.Update(_watcher!.DisplayStatus);
                 _history?.Refresh();
                 _settings?.Redraw();
                 break;

@@ -50,7 +50,7 @@ internal static unsafe class BtAudio
                 try
                 {
                     if (Call(endpoints, ITEM, (nint)i, (nint)(&endpoint)) < 0
-                        || !Name(endpoint).Contains(deviceName, StringComparison.OrdinalIgnoreCase)
+                        || !MatchesEndpoint(Name(endpoint), deviceName)
                         || Call(endpoint, ACTIVATE, (nint)(&topologyId), (nint)CLSCTX_ALL, 0, (nint)(&topology)) < 0
                         || Call(topology, GET_CONNECTOR, 0, (nint)(&connector)) < 0
                         || Call(connector, GET_DEVICE_ID_CONNECTED_TO, (nint)(&id)) < 0
@@ -77,6 +77,10 @@ internal static unsafe class BtAudio
             if (initialized) CoUninitialize();
         }
     }
+
+    internal static bool MatchesEndpoint(string endpoint, string deviceName) =>
+        !string.IsNullOrWhiteSpace(deviceName) && (endpoint.Equals(deviceName, StringComparison.OrdinalIgnoreCase)
+            || endpoint.EndsWith($"({deviceName})", StringComparison.OrdinalIgnoreCase));
 
     private static string Name(nint endpoint)
     {
