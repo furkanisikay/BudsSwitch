@@ -76,7 +76,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      BUDSSWITCH_CHECK_DATA: ${{ runner.temp }}/check-data
       APP: portable/bin/Debug/net10.0/BudsSwitch.dll
     steps:
       - uses: actions/checkout@v7
@@ -84,6 +83,10 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
+
+      # The checks refuse to run without a folder of their own for the log and the settings.
+      - name: Give the checks their own data folder
+        run: echo "BUDSSWITCH_CHECK_DATA=$RUNNER_TEMP/check-data" >> "$GITHUB_ENV"
 
       # clang and zlib link the native program; the rest is for the checks below.
       - name: Install what Linux needs
