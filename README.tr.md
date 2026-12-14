@@ -182,6 +182,75 @@ yayından bir şey saklamaz, günlüğe de yazmaz.
 - Yüksek karşıtlık temalarının renkleri çizilen resimlerde denetlendi, tema açıkken ekranda denenmedi.
 - Kulaklığı yeniden adlandırma, oyun modu, 360 ses ve baş takibi yok.
 
+## Linux ve macOS
+
+**Linux ve macOS için indirilecek bir sürüm henüz yok.** Yukarıda anlatılan her şey Windows programı içindir ve
+gerçek kulaklıkla kullanılmış tek program odur. Linux'ta program bugün derlenip denenebilir, ama gerçek
+kulaklıkla deneyen olmadı. macOS'te ise program henüz kulaklıkla konuşamıyor.
+
+Linux'ta denemek için:
+
+1. Kulaklığı sistemin Bluetooth ayarlarından eşleştir. Windows'ta olduğu gibi, telefonda kulaklık ayarlarındaki
+   **Otomatik geçiş** ve **Kesintisiz kulaklık bağlantısı** açık olsun.
+2. .NET 10 SDK, `clang` ve `zlib1g-dev` kur. Bu deponun bir kopyasında
+   `dotnet publish portable -c Release -r linux-x64 -o publish` komutunu çalıştır ve `publish/BudsSwitch`
+   dosyasını başlat. (Bu komut Linux'ta henüz çalıştırılmadı. Aynı proje Windows için uyarısız derlendi.)
+3. Çalışsın ya da çalışmasın, bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç ve hangi
+   kulaklık, hangi telefon, hangi Linux olduğunu yaz. Günlük `~/.local/share/BudsSwitch/budsswitch.log`
+   dosyasıdır. Eklemeden önce [Gizlilik](#gizlilik) bölümünün dediği gibi içine bir bak.
+
+Bugüne kadar ne, nerede çalıştırıldı:
+
+| | Linux | macOS |
+|---|---|---|
+| Derlendi, kendi testlerinden geçti, her pencereyi çizdi | Bir Ubuntu 24.04'te (WSL içinde) | Henüz hiçbir yerde |
+| Pencereler açılıp kullanıldı (tıklama, tuş, zamanlayıcı) | Bellekte. Gerçek ekranda (WSLg) yalnız açıldı | Henüz hiçbir yerde |
+| Normal başlatıldı, ardından ikinci kez başlatıldı | Bir kez, Bluetooth olmadan (WSL'de yok) | Henüz hiçbir yerde |
+| Kulaklıkla konuşur | BlueZ için yazıldı, yalnız BlueZ'un ve kulaklığın taklidiyle çalıştırıldı | Yazılmadı |
+| Gerçek Galaxy Buds ile çalıştırıldı | Hiç | Hiç |
+
+Taklitle yapılan denemede uygulama eşleşmiş kulaklığı buldu, bağlanmasını istedi, iki kanalı açtı, pil
+düzeylerini okudu ve dört saniye sonra [Kulaklığa ne gönderir](#kulaklığa-ne-gönderir) bölümündeki iki iletiyi
+baytı baytına yazdı. Bu deneme iki şeyi gösteremez: gerçek bir BlueZ'un gerçek kulaklığın kanallarını bulduğunu
+ve gerçek kulaklığın işareti bir Linux bilgisayardan kabul ettiğini.
+
+[portable](portable) klasörü Windows programındaki pencereleri, çizimi ve protokol kodunu olduğu gibi derler.
+Windows'tan farkları:
+
+- **"Bağlan" kartı yok.** Program kulaklığın yayınını dinlemez. "Kulaklığı bu bilgisayara al" satırı vardır ve
+  sistemden kulaklığı bağlamasını ister.
+- **Tepsi simgesi masaüstüne bağlı.** GNOME, AppIndicator eklentisi olmadan simge göstermez. macOS'te tıklama
+  panoyu açmaz, bir menü açar. Program çalışırken onu yeniden başlatmak her yerde panoyu açar ve simgenin
+  menüsünde "Panoyu aç" satırı vardır.
+- **Kartlar ekran paylaşımında ve kayıtlarda görünür**, tam ekran uygulamaların üstünde de çıkar. Kartın
+  açıldığı tek masaüstünde (WSLg) kart klavye odağını aldı, Windows'ta ise hiç almaz. Başka masaüstü denenmedi.
+  Linux ekranında karta bakan da olmadı, bu yüzden köşelerinin orada saydam çıkıp çıkmadığı bilinmiyor.
+- Program çökerse onu yeniden başlatan bir şey yok ve sistemin "hareketi azalt" ayarı okunmuyor. Bilgisayar
+  uykudan dönünce program kendiliğinden yeniden bakmaz, panoyu açmak baktırır.
+- Arayüz yazı tipi [Inter](portable/fonts/Inter-LICENSE.txt), simgeler
+  [Fluent System Icons](portable/fonts/FluentSystemIcons-LICENSE.txt) yazı tipinden gelir. Windows'un kendi
+  yazı tipleri başka sistemde dağıtılamaz.
+- Tek küçük dosya olmaz: Windows'un Windows programı için kendisinin yaptığı işleri orada Avalonia ve Skia
+  yapar ve program onları yanında taşır. Bu ikinci proje Windows için derlendiğinde dört dosyada 28,6 MB tuttu.
+  Linux ve macOS boyutları henüz ölçülmedi.
+- macOS'te program ayrıca imzasız olur. macOS, kullanıcı izin verene kadar böyle bir indirmeyi açmaz.
+
+Nerede ne durur: günlük, `account`, `owner-id` ve `language` dosyaları Linux'ta `~/.local/share/BudsSwitch`,
+macOS'te `~/Library/Application Support/BudsSwitch` klasöründedir. "Oturum açılınca başlat" seçeneği
+`~/.config/autostart/budsswitch.desktop` ya da `~/Library/LaunchAgents/budsswitch.plist` dosyasını yazar.
+
+Üzerinde çalışmak için (macOS'te `clang` ve `zlib1g-dev` yerine Xcode komut satırı araçları gerekir):
+
+```sh
+dotnet run --project portable -c Debug -- --selftest
+BUDSSWITCH_CHECK_DATA=/tmp/budsswitch-check dotnet run --project portable -c Debug -- --hostcheck /tmp/budsswitch-pictures
+dotnet publish portable -c Release -r linux-x64 -o publish      # ya da osx-arm64
+```
+
+`--hostcheck` gerçek pencereleri bellekte açar, bir kullanıcının yapacağı gibi kullanır ve gösterdiklerini resim
+olarak kaydeder. `bluetooth` verilmedikçe Bluetooth'a dokunmaz, verildiğinde de yalnız kendi veri yolundaki
+[taklide](portable/checks/fake-bluez.py) karşı çalışır.
+
 ## Derleme
 
 .NET 10 SDK ve Visual Studio'nun "C++ ile masaüstü geliştirme" iş yükü gerekir (Native AOT bağlayıcıyı oradan alır).

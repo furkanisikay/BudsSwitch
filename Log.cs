@@ -5,8 +5,21 @@ namespace BudsSwitch;
 /// <summary>Appends timestamped lines to a small log file in the user's local app data folder.</summary>
 internal static class Log
 {
+#if DEBUG && !WINDOWS
+    /// <summary>
+    /// Names a folder for the log of a development run. "--hostcheck" opens the app's real windows and
+    /// refuses to start without it, so that its lines never land in the log of the app someone uses.
+    /// </summary>
+    public const string CHECK_FOLDER_VARIABLE = "BUDSSWITCH_CHECK_DATA";
+#endif
+
     public static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BudsSwitch", "budsswitch.log");
+#if DEBUG && !WINDOWS
+        Environment.GetEnvironmentVariable(CHECK_FOLDER_VARIABLE) is { Length: > 0 } checkFolder ? checkFolder :
+#endif
+        // Named without checking that it exists: on Linux a fresh account may not have the folder yet, and
+        // the answer for a missing folder is an empty path, which would put the log wherever the app was started.
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "BudsSwitch", "budsswitch.log");
 
     /// <summary>Starts a line that is there for working on the app; the history window leaves these out.</summary>
     public const string DIAGNOSTIC = "DIAG ";

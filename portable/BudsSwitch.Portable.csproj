@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- BudsSwitch for Linux and macOS. The windows, the drawing and the earbuds' protocol are the same
+       source files as the Windows program one folder up; this project adds what Windows gives that
+       one for free: a drawing surface (Canvas.cs, on Skia) and the few Win32 calls the windows make,
+       carried out by Avalonia (Native.*.cs). The Windows program does not use this project. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>BudsSwitch</AssemblyName>
+    <RootNamespace>BudsSwitch</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- One version for every system: the number in BudsSwitch.csproj. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\BudsSwitch.csproj')), '&lt;Version&gt;(.*?)&lt;/Version&gt;').Groups[1].Value)</Version>
+    <Product>BudsSwitch</Product>
+    <Description>Auto switch, status and earbud settings for Galaxy Buds on Linux and macOS</Description>
+
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <DebugType>none</DebugType>
+    <StripSymbols>true</StripSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Smep.cs;..\Settings.cs;..\Log.cs;..\Scene.cs;..\Texts.cs;..\Native.cs" />
+    <Compile Include="..\Card.cs;..\Panel.cs;..\SettingsWindow.cs;..\History.cs;..\BudsWatcher.cs;..\Nearby.cs;..\Program.cs" />
+    <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The self-test and the picture renderer are development tools: only a Debug build has them. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <Compile Include="..\SelfTest.cs;..\Preview.cs" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <Compile Remove="HostCheck.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+  </ItemGroup>
+
+</Project>

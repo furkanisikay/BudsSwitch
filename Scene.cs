@@ -453,8 +453,12 @@ internal readonly record struct Palette(
         var contrast = new Native.HIGHCONTRASTW { Size = (uint)sizeof(Native.HIGHCONTRASTW) };
         if (Native.SystemParametersInfoW(Native.SPI_GETHIGHCONTRAST, contrast.Size, &contrast, 0) != 0 && (contrast.Flags & Native.HCF_HIGHCONTRASTON) != 0)
             return Look.Contrast;
+#if WINDOWS
         return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is not 0
             ? Look.Light : Look.Dark;
+#else
+        return Native.AppsUseLightTheme() ? Look.Light : Look.Dark;
+#endif
     }
 
     /// <summary>The user's accent color; in a contrast theme, that theme's highlight color.</summary>

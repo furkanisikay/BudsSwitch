@@ -10,7 +10,7 @@ namespace BudsSwitch;
 /// Bluetooth notifications. A Debug build has two more modes, which a release build leaves out:
 /// "--selftest" and "--render".
 /// </summary>
-internal static unsafe class Program
+internal static unsafe partial class Program
 {
     public const string APP_NAME = "BudsSwitch";
 
@@ -47,6 +47,9 @@ internal static unsafe class Program
 #if DEBUG
         if (args.Contains("--selftest")) return SelfTest.Run();
         if (args.Contains("--render")) return Preview.Render(args);
+#if !WINDOWS
+        if (args.Contains("--hostcheck")) return HostCheck(args);
+#endif
 #endif
 
         RegisterWindowClass(WINDOW_CLASS);
@@ -58,7 +61,16 @@ internal static unsafe class Program
         using var mutex = new Mutex(false, MUTEX_NAME);
         try
         {
+#if WINDOWS
             if (!mutex.WaitOne(0)) return 0;
+#else
+            if (!mutex.WaitOne(0))
+            {
+                // Not every desktop shows a tray icon; starting the app again is the way to its panel that always works.
+                SecondStart.Tell();
+                return 0;
+            }
+#endif
         }
         catch (AbandonedMutexException)
         {
@@ -84,6 +96,9 @@ internal static unsafe class Program
         _watcher = new BudsWatcher(_window);
         _tray = new Tray(_window, MSG_TRAY);
         _tray.Add(null);
+#if !WINDOWS
+        SecondStart.Listen(_window, MSG_TRAY);
+#endif
         _watcher.StatusChanged += () =>
         {
             _tray.Update(_watcher.Status);
@@ -230,7 +245,7 @@ internal static unsafe class Program
         return DefWindowProcW(_window, message, wParam, lParam);
     }
 
-    private static void TogglePanel()
+    internal static void TogglePanel()
     {
         if (_panel!.IsOpen)
         {
@@ -330,10 +345,7 @@ internal static unsafe class Program
         _menuOpen = true;
         _watcher!.Resync();
         Log.Write("menu opened");
-        nint menu = CreatePopupMenu();
-        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, Texts.MenuHeader(_watcher.Status));
-        AppendMenuW(menu, MF_SEPARATOR, 0, null);
-        AppendRows(menu, Rows(), _watcher.Status);
+        nint menu = BuildMenu();
 
         POINT anchor = _tray!.Anchor();
         // Without this the menu does not close when the user clicks elsewhere.
@@ -343,8 +355,22 @@ internal static unsafe class Program
         DestroyMenu(menu);
         _menuOpen = false;
         _menuClosedAt = Environment.TickCount64;
-        if (choice > 0) Do((PanelAction)((choice & MENU_PART_MASK) - 1), (choice >> MENU_CHOICE_SHIFT) & MENU_PART_MASK, choice >> MENU_ID_SHIFT);
+        if (choice > 0) DoMenuItem(choice);
     }
+
+    /// <summary>The tray icon's menu: a line that says how the earbuds are, then the panel's rows. The caller destroys it.</summary>
+    internal static nint BuildMenu()
+    {
+        nint menu = CreatePopupMenu();
+        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, Texts.MenuHeader(_watcher!.Status));
+        AppendMenuW(menu, MF_SEPARATOR, 0, null);
+        AppendRows(menu, Rows(), _watcher.Status);
+        return menu;
+    }
+
+    /// <summary>Does what an item of <see cref="BuildMenu"/> stands for.</summary>
+    internal static void DoMenuItem(int item) =>
+        Do((PanelAction)((item & MENU_PART_MASK) - 1), (item >> MENU_CHOICE_SHIFT) & MENU_PART_MASK, item >> MENU_ID_SHIFT);
 
     /// <summary>Adds a page's rows to a menu. A row that opens a page becomes a submenu with that page's rows.</summary>
     private static void AppendRows(nint menu, PanelRow[] rows, BudsStatus? status)
@@ -452,6 +478,7 @@ internal static unsafe class Program
         _history.Show();
     }
 
+#if WINDOWS
     private static void AskAutostartOnFirstRun()
     {
         using RegistryKey settings = Registry.CurrentUser.CreateSubKey(SETTINGS_KEY);
@@ -475,4 +502,12 @@ internal static unsafe class Program
         if (enabled) run.SetValue(APP_NAME, $"\"{Environment.ProcessPath}\"");
         else run.DeleteValue(APP_NAME, throwOnMissingValue: false);
     }
+#else
+    // Linux and macOS ask nothing at the first start: the row in the menu is where starting at login is turned on.
+    private static void AskAutostartOnFirstRun() { }
+
+    private static bool IsAutostartEnabled() => Autostart.Enabled;
+
+    private static void SetAutostart(bool enabled) => Autostart.Set(enabled);
+#endif
 }

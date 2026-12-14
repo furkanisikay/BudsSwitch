@@ -5,9 +5,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 BudsSwitch is a Windows tray app that gives Galaxy Buds auto switch, battery, settings and a "Connect" card on a
-PC that is not a Samsung one. It is one Native AOT executable (.NET 10, `win-x64`), written straight against
-Win32 and GDI+ with no UI framework. It has been used on one pair of earbuds, one phone and two PCs, which is why
+PC that is not a Samsung one. The Windows program is one Native AOT executable (.NET 10, `win-x64`), written
+straight against Win32 and GDI+ with no UI framework. It has been used on one pair of earbuds, one phone and two PCs, which is why
 the documentation is strict about what was measured and what was only read.
+
+The folder `portable/` builds the same sources for Linux and macOS as a second program, an experiment that has
+never met real earbuds. The Windows program does not use anything in it.
 
 ## Commands
 
@@ -46,6 +49,33 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
   renders the same code to a PNG, which is how the pictures in the README are made.
 - **`docs/PROTOCOL.md` is the source of truth** for the wire formats and for what was measured on real
   earbuds. Read the relevant section before changing a parser, and update it in the same change.
+
+## The Linux and macOS program
+
+- **Same sources, other ground.** `portable/BudsSwitch.Portable.csproj` compiles the root's `Program`, `Card`,
+  `Panel`, `SettingsWindow`, `History`, `BudsWatcher`, `Scene`, `Texts`, `Settings`, `Smep`, `Log`, `Nearby` and
+  the constants and structures of `Native.cs` as they are. What Windows does for them is done there by
+  `portable/Canvas.cs` (the same members as the GDI+ canvas, on Skia), `portable/Native.Avalonia.cs` (the Win32
+  calls the windows make, carried out by Avalonia) and `portable/Native.Bluetooth.cs` (the Bluetooth and socket
+  calls, carried out by `Bluez.cs` on Linux). A window therefore has one source for every system.
+- **`#if WINDOWS` marks what only Windows has**: the imports in `Native.cs`, the registry, the Windows Runtime
+  in `Nearby.cs`. A root file that gains a new Win32 call needs a body for it in `portable/Native.*.cs`, or the
+  portable build stops compiling; build both before proposing a commit.
+- **Commands**, from the repository root (PowerShell or a shell):
+  `dotnet run --project portable -c Debug -- --selftest`, `-- --render ...` as above, and
+  `-- --hostcheck <folder>` with `BUDSSWITCH_CHECK_DATA` set to a folder for that run's log. The host check opens
+  the real windows in memory (Avalonia's headless platform), clicks and types, and saves what they showed; look
+  at those pictures after changing `portable/Native.Avalonia.cs`. On Windows the portable build shares the
+  installed app's log folder and its "only one copy" mutex, so run it there for `--selftest`, `--render` and
+  `--hostcheck` only, never as the app.
+- **`--hostcheck <folder> bluetooth` writes to whatever answers as BlueZ.** It refuses to run without
+  `DBUS_SYSTEM_BUS_ADDRESS` pointing at a private bus, where `portable/checks/fake-bluez.py` plays BlueZ and the
+  earbuds (`.github/workflows/ci.yml` shows the three lines). Never point it at a real system bus.
+- **The Windows pictures must not change.** A change to a shared file is done when `--render` on the Windows
+  build gives the same files as before it (render a set before and after and compare the hashes) and the
+  self-test passes on both builds.
+- The evidence rule covers this program too: the README's table says what ran where. Nothing about Linux or
+  macOS is "works" until it ran there, and "ran against the stand-in" is said in those words.
 
 ## Rules of this project
 

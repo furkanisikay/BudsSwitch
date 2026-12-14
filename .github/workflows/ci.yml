@@ -62,6 +62,117 @@ jobs:
           path: publish/BudsSwitch.exe
           if-no-files-found: error
 
+  # The Linux and macOS program (portable/): the same checks, and the windows opened for real in memory.
+  # No runner has Bluetooth or earbuds: on Linux a stand-in for BlueZ and for the earbuds answers on a bus of
+  # its own (portable/checks/fake-bluez.py), on macOS nothing of Bluetooth runs at all.
+  portable:
+    name: Build and test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, rid: linux-x64 }
+          - { name: macOS, os: macos-latest, rid: osx-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      BUDSSWITCH_CHECK_DATA: ${{ runner.temp }}/check-data
+      APP: portable/bin/Debug/net10.0/BudsSwitch.dll
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # clang and zlib link the native program; the rest is for the checks below.
+      - name: Install what Linux needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev dbus python3-dbus python3-gi xvfb openbox
+
+      - name: Self-test
+        run: dotnet run --project portable -c Debug -- --selftest
+
+      - name: Open the windows in memory and use them
+        run: dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/windows"
+
+      - name: Connect to stand-in earbuds through a stand-in BlueZ
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- bash -c '
+            export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+            python3 portable/checks/fake-bluez.py "$RUNNER_TEMP/fake-earbuds.txt" &
+            sleep 2
+            dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/with-earbuds" bluetooth'
+          cat "$RUNNER_TEMP/fake-earbuds.txt"
+          # The two frames README.md says the app sends, byte for byte.
+          grep -qx "smep FC0B00014304030400000B021EAFCC" "$RUNNER_TEMP/fake-earbuds.txt"
+          grep -qx "smep FC0600014400029B97CC" "$RUNNER_TEMP/fake-earbuds.txt"
+
+      # A real X server with a window manager: what the run in memory cannot show. Told, not judged, for now.
+      - name: Open the windows on a screen
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
+            openbox & sleep 2
+            dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/screen" real'
+
+      - name: Draw some pictures
+        run: |
+          mkdir -p "$RUNNER_TEMP/pictures/drawn"
+          for look in dark light; do
+            dotnet "$APP" --render connected $look "$RUNNER_TEMP/pictures/drawn/card-connected-$look.png"
+            dotnet "$APP" --render nearby $look english "$RUNNER_TEMP/pictures/drawn/card-nearby-$look.png"
+            dotnet "$APP" --render panel $look case "$RUNNER_TEMP/pictures/drawn/panel-$look.png"
+            dotnet "$APP" --render settings $look page 3 "$RUNNER_TEMP/pictures/drawn/settings-touch-$look.png"
+          done
+          dotnet "$APP" --render tray "$RUNNER_TEMP/pictures/drawn/tray.png"
+
+      - name: Publish
+        run: dotnet publish portable -c Release -r ${{ matrix.rid }} -o publish
+
+      # The checks ran as managed code; this shows that the native program starts and knows its version.
+      - name: Start the published program
+        run: |
+          version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
+          if [ "$RUNNER_OS" = Linux ]; then
+            log="$HOME/.local/share/BudsSwitch/budsswitch.log"
+            xvfb-run -a bash -c 'openbox & sleep 1; ./publish/BudsSwitch' &
+          else
+            log="$HOME/Library/Application Support/BudsSwitch/budsswitch.log"
+            ./publish/BudsSwitch &
+          fi
+          found=
+          for i in $(seq 1 40); do
+            sleep 0.5
+            if grep -qF "started, version $version." "$log" 2>/dev/null; then found=yes; break; fi
+          done
+          pkill -x BudsSwitch || true
+          cat "$log" 2>/dev/null || true
+          ls -l publish
+          [ -n "$found" ] || { echo "the program did not log 'started, version $version.'"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.rid }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: warn
+
+      - name: Pack
+        run: |
+          cp portable/fonts/*-LICENSE.txt LICENSE publish/
+          tar -czf BudsSwitch-${{ matrix.rid }}.tar.gz -C publish .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BudsSwitch-${{ matrix.rid }}
+          path: BudsSwitch-${{ matrix.rid }}.tar.gz
+          if-no-files-found: error
+
   # Publishes a release when the checks passed on main and <Version> in BudsSwitch.csproj has none yet.
   release:
     name: Release

@@ -13,9 +13,7 @@ internal static class Texts
     private const int PRIMARY_LANGUAGE_MASK = 0x3FF;
     private const int LANG_TURKISH = 0x1F;
 
-    private static bool _turkish = Registry.GetValue($@"HKEY_CURRENT_USER\{SETTINGS_KEY}", LANGUAGE_VALUE, null) is string saved
-        ? saved == TURKISH
-        : IsTurkishSystem();
+    private static bool _turkish = Saved() is string saved ? saved == TURKISH : IsTurkishSystem();
 
     /// <summary>Draws a preview in the other language without remembering it.</summary>
     public static void PreviewInEnglish() => _turkish = false;
@@ -27,8 +25,7 @@ internal static class Texts
         set
         {
             _turkish = value;
-            using RegistryKey settings = Registry.CurrentUser.CreateSubKey(SETTINGS_KEY);
-            settings.SetValue(LANGUAGE_VALUE, value ? TURKISH : ENGLISH);
+            Save(value ? TURKISH : ENGLISH);
         }
     }
 
@@ -111,7 +108,13 @@ internal static class Texts
     public static string StatusHere => _turkish ? "Ses bu bilgisayarda" : "Playing this PC's audio";
     public static string StatusElsewhere => _turkish ? "Ses başka cihazda" : "Audio is on another device";
     public static string BluetoothSettings => _turkish ? "Bluetooth ayarları" : "Bluetooth settings";
+#if WINDOWS
     public static string StartWithWindows => _turkish ? "Windows ile başlat" : "Start with Windows";
+#else
+    public static string StartWithWindows => _turkish ? "Oturum açılınca başlat" : "Start at login";
+    /// <summary>The tray menu's way to the panel, for a system whose tray icon shows only a menu when clicked.</summary>
+    public static string OpenPanel => _turkish ? "Panoyu aç" : "Open panel";
+#endif
     public static string Exit => _turkish ? "Çıkış" : "Exit";
 
     public static string History => _turkish ? "Geçmiş" : "History";
@@ -214,9 +217,47 @@ internal static class Texts
 
     private static bool IsCritical(int? percent) => percent < Scene.CRITICAL_BATTERY_PERCENT;
 
+#if WINDOWS
+    private static string? Saved() => Registry.GetValue($@"HKEY_CURRENT_USER\{SETTINGS_KEY}", LANGUAGE_VALUE, null) as string;
+
+    private static void Save(string language)
+    {
+        using RegistryKey settings = Registry.CurrentUser.CreateSubKey(SETTINGS_KEY);
+        settings.SetValue(LANGUAGE_VALUE, language);
+    }
+
     // Many Turkish users run Windows in English; the time zone is the hint that is left.
     private static bool IsTurkishSystem() =>
         (Native.GetUserDefaultUILanguage() & PRIMARY_LANGUAGE_MASK) == LANG_TURKISH
         || (Native.GetUserDefaultLangID() & PRIMARY_LANGUAGE_MASK) == LANG_TURKISH
         || TimeZoneInfo.Local.Id == "Turkey Standard Time";
+#else
+    // Linux and macOS have no registry: the choice is a file next to the log, where the account value is kept too.
+    private static string LanguageFile => Path.Combine(Path.GetDirectoryName(Log.FilePath)!, "language");
+
+    private static string? Saved()
+    {
+        try
+        {
+            return File.Exists(LanguageFile) ? File.ReadAllText(LanguageFile).Trim() : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static void Save(string language)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(LanguageFile)!);
+            File.WriteAllText(LanguageFile, language);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Write($"language NOT kept: {ex.Message}"); }
+    }
+
+    // The session's language where it is set, and the time zone as on Windows.
+    private static bool IsTurkishSystem() =>
+        new[] { "LC_ALL", "LC_MESSAGES", "LANG" }.Select(Environment.GetEnvironmentVariable).FirstOrDefault(value => !string.IsNullOrEmpty(value))
+            is string locale && locale.StartsWith(TURKISH, StringComparison.OrdinalIgnoreCase)
+        || TimeZoneInfo.Local.Id is "Europe/Istanbul" or "Turkey" or "Turkey Standard Time";
+#endif
 }

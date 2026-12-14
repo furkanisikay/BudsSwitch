@@ -186,6 +186,75 @@ two bytes of each with `owner-id`, and keeps and logs nothing of an advertisemen
 - Colors for high contrast themes were checked on rendered pictures, not with a contrast theme switched on.
 - Renaming the earbuds, game mode, 360 audio and head tracking are not offered.
 
+## Linux and macOS
+
+**There is nothing to download for Linux or macOS yet.** Everything above is about the Windows program, the
+only one that has been used with real earbuds. On Linux the program can be built and tried today, and nobody
+has tried it with real earbuds; on macOS it cannot talk to earbuds yet.
+
+To try it on Linux:
+
+1. Pair the earbuds in the system's Bluetooth settings, and keep **Auto switch** and **Seamless earbud
+   connection** on in the earbuds' settings on the phone, as for Windows.
+2. Install the .NET 10 SDK, `clang` and `zlib1g-dev`, then in a copy of this repository run
+   `dotnet publish portable -c Release -r linux-x64 -o publish` and start `publish/BudsSwitch`. (That command
+   has not been run on Linux yet; the same project published for Windows without a warning.)
+3. Whether it worked or not, please open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) and say
+   which earbuds, which phone and which Linux. The log is `~/.local/share/BudsSwitch/budsswitch.log`; look
+   through it before you attach it, as [Privacy](#privacy) says.
+
+What has been run so far, and where:
+
+| | Linux | macOS |
+|---|---|---|
+| Builds, passes the self-test, draws every window | On one Ubuntu 24.04 (under WSL) | Nowhere yet |
+| Windows opened and used (clicks, keys, timers) | In memory; on a real screen (WSLg) opened only | Nowhere yet |
+| Started the plain way, and a second time | Once, without Bluetooth (WSL has none) | Nowhere yet |
+| Talks to the earbuds | Written for BlueZ; run only against a stand-in for BlueZ and for the earbuds | Not written |
+| Run with real Galaxy Buds | Never | Never |
+
+In the run against the stand-in the app found the paired earbuds, asked for them, opened both channels, read
+the levels and, four seconds later, wrote exactly the two frames listed under
+[What it sends to your earbuds](#what-it-sends-to-your-earbuds). That run cannot show that a real BlueZ finds
+the channels of real earbuds, or that real earbuds take the flag from a Linux computer.
+
+The folder [portable](portable) builds the same windows, the same drawing and the same protocol code as the
+Windows program. What is different from Windows:
+
+- **No Connect card.** The program does not listen for the earbuds' advertisement. "Bring earbuds to this PC"
+  is there and asks the system to connect them.
+- **The tray icon depends on the desktop.** GNOME shows none without the AppIndicator extension; on macOS a
+  click opens a menu, not the panel. Starting the program again while it runs opens the panel everywhere, and
+  the icon's menu has "Open panel".
+- **Cards show in screen sharing and recordings** and appear over full-screen apps too. On the one desktop a
+  card was opened on (WSLg) it took the keyboard focus, which it never does on Windows; no other desktop was
+  tried. Nobody has looked at a card on a Linux screen yet, so whether its corners come out see-through there
+  is not known either.
+- Nothing starts the program again after a crash, the system's "reduce motion" setting is not read, and waking
+  from sleep does not make the program look again by itself; opening the panel does.
+- The interface font is [Inter](portable/fonts/Inter-LICENSE.txt) and the icons are from
+  [Fluent System Icons](portable/fonts/FluentSystemIcons-LICENSE.txt); Windows' own fonts cannot be shipped.
+- It is not one small file: it carries Avalonia and Skia, which do there what Windows itself does for the
+  Windows program. Built for Windows, this second project came to 28.6 MB in four files; its Linux and macOS
+  sizes were not measured yet.
+- On macOS the program would also be unsigned; macOS refuses to open such a download until the user allows it.
+
+Where things are kept: the log, `account`, `owner-id` and `language` in `~/.local/share/BudsSwitch` on Linux and
+`~/Library/Application Support/BudsSwitch` on macOS; "Start at login" writes
+`~/.config/autostart/budsswitch.desktop` or `~/Library/LaunchAgents/budsswitch.plist`.
+
+For working on it (macOS needs Xcode's command line tools in place of `clang` and `zlib1g-dev`):
+
+```sh
+dotnet run --project portable -c Debug -- --selftest
+BUDSSWITCH_CHECK_DATA=/tmp/budsswitch-check dotnet run --project portable -c Debug -- --hostcheck /tmp/budsswitch-pictures
+dotnet publish portable -c Release -r linux-x64 -o publish      # or osx-arm64
+```
+
+`--hostcheck` opens the real windows in memory, uses them the way a user would and saves what they showed. It
+never touches Bluetooth unless it is given `bluetooth`, and then it runs only against
+[the stand-in](portable/checks/fake-bluez.py) on a bus of its own.
+
 ## Build
 
 You need the .NET 10 SDK and the "Desktop development with C++" workload of Visual Studio (Native AOT takes its

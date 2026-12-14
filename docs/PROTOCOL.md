@@ -282,6 +282,13 @@ about the case or its lid.
 - The Connect card with someone else's Galaxy Buds nearby, over a full-screen app, on Windows 10, and what the
   listening costs Wi-Fi on an adapter that shares its radio.
 
+- Anything on Linux or macOS with real earbuds. The Linux program (`portable/`) was run only against a stand-in
+  for BlueZ and for the earbuds (`portable/checks/fake-bluez.py`, on 12-14): there it found the paired earbuds,
+  opened both channels through BlueZ's profile interface and wrote the two frames above byte for byte. That
+  shows the app's side. Whether a real BlueZ finds the two services' channels on real earbuds (it looks them up
+  itself when a client profile names no channel; read from BlueZ's `src/profile.c`), and whether the earbuds
+  take the flag from a Linux computer, was not tried. The macOS program has no Bluetooth code yet.
+
 - Sound moving to the phone and back, calls and meetings while both channels are open.
 - What happens when Samsung's app is started while BudsSwitch holds the settings channel.
 - Any model other than Buds2 Pro.

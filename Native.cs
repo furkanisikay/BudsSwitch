@@ -348,6 +348,9 @@ internal static unsafe partial class Native
         public int SuppressBackgroundThread, SuppressExternalCodecs;
     }
 
+    // From here on Windows carries the calls out. The Linux and macOS program has its own bodies for
+    // the ones its windows make, in portable/Native.*.cs.
+#if WINDOWS
     // ---- kernel32 ----
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(char* name);
     [LibraryImport("kernel32.dll")] public static partial int CloseHandle(nint handle);
@@ -521,4 +524,5 @@ internal static unsafe partial class Native
     [LibraryImport("gdiplus.dll")] public static partial int GdipDeleteStringFormat(nint format);
     [LibraryImport("gdiplus.dll")] public static partial int GdipDrawString(nint graphics, char* text, int length, nint font, RECTF* layout, nint format, nint brush);
     [LibraryImport("gdiplus.dll")] public static partial int GdipMeasureString(nint graphics, char* text, int length, nint font, RECTF* layout, nint format, RECTF* bounds, int* codepoints, int* lines);
+#endif
 }

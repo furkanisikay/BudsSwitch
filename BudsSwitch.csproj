@@ -26,6 +26,11 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
 
+  <!-- The Linux and macOS program is a project of its own that reuses these sources. -->
+  <ItemGroup>
+    <Compile Remove="portable\**" />
+  </ItemGroup>
+
   <!-- The self-test and the picture renderer are development tools: only a Debug build has them. -->
   <ItemGroup Condition="'$(Configuration)' != 'Debug'">
     <Compile Remove="SelfTest.cs;Preview.cs" />

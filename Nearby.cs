@@ -1,5 +1,7 @@
+#if WINDOWS
 using Windows.Devices.Bluetooth.Advertisement;
 using Windows.Storage.Streams;
+#endif
 using static BudsSwitch.Native;
 
 namespace BudsSwitch;
@@ -29,15 +31,23 @@ internal sealed class Nearby
     // In the closed case the earbuds are silent; while they could be heard the longest gap was 11 seconds (12-11).
     private const long QUIET_MS = 20_000;
 
+#if WINDOWS
     private readonly nint _window;
     private BluetoothLEAdvertisementWatcher? _watcher;
     private int _ownerId;
-    private bool _offered;
     private bool? _inviting;
+#endif
+    private bool _offered;
     private long _heardAt = -QUIET_MS;
 
     /// <param name="window">The window that receives <see cref="MSG_HEARD"/>.</param>
+#if WINDOWS
     public Nearby(nint window) => _window = window;
+#else
+    // ponytail: the Linux and macOS program does not listen yet, so it shows no Connect card. A BlueZ or
+    // CoreBluetooth scan that posts MSG_HEARD the way OnReceived does is all that is missing.
+    public Nearby(nint window) { }
+#endif
 
     /// <summary>
     /// Reads the manufacturer part of an advertisement (what follows the company id).
@@ -56,6 +66,7 @@ internal sealed class Nearby
     public void Listen(int ownerId, bool afterDisconnect)
     {
         if (afterDisconnect) (_offered, _heardAt) = (true, Environment.TickCount64);
+#if WINDOWS
         if (ownerId == 0 || _watcher is not null) return;
 
         Volatile.Write(ref _ownerId, ownerId);
@@ -76,10 +87,12 @@ internal sealed class Nearby
         {
             Log.Write($"could not listen for the earbuds' advertisement: {ex.Message}");
         }
+#endif
     }
 
     public void Stop()
     {
+#if WINDOWS
         if (_watcher is not { } watcher) return;
         _watcher = null;
         _inviting = null;
@@ -88,12 +101,14 @@ internal sealed class Nearby
         try { watcher.Stop(); }
         catch (Exception ex) { Log.Write($"listening did not stop cleanly: {ex.Message}"); }
         Log.Write($"{Log.DIAGNOSTIC}listening stopped");
+#endif
     }
 
     /// <summary>Handles <see cref="MSG_HEARD"/> on the window's thread.</summary>
     /// <returns>Whether the earbuds have just turned up and invite a connection.</returns>
     public bool OnHeard(nint what, long now)
     {
+#if WINDOWS
         if (what == ENDED)
         {
             // The end of a watcher that has been replaced since.
@@ -112,6 +127,9 @@ internal sealed class Nearby
         if (changed || news)
             Log.Write($"{Log.DIAGNOSTIC}earbuds heard nearby, {(!inviting ? "in use" : news ? "inviting a connection" : "inviting, but not newly turned up")}");
         return news;
+#else
+        return false;
+#endif
     }
 
     /// <summary>
@@ -135,6 +153,7 @@ internal sealed class Nearby
         return news;
     }
 
+#if WINDOWS
     // Called on a thread of Windows' own; an exception here would end the process.
     private void OnReceived(BluetoothLEAdvertisementWatcher sender, BluetoothLEAdvertisementReceivedEventArgs e)
     {
@@ -161,4 +180,5 @@ internal sealed class Nearby
         Log.Write($"listening for the earbuds' advertisement ended: {e.Error}");
         PostMessageW(_window, MSG_HEARD, ENDED, 0);
     }
+#endif
 }
