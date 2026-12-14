@@ -194,7 +194,7 @@ Linux'ta denemek için:
    **Otomatik geçiş** ve **Kesintisiz kulaklık bağlantısı** açık olsun.
 2. .NET 10 SDK, `clang` ve `zlib1g-dev` kur. Bu deponun bir kopyasında
    `dotnet publish portable -c Release -r linux-x64 -o publish` komutunu çalıştır ve `publish/BudsSwitch`
-   dosyasını başlat. (Bu komut Linux'ta henüz çalıştırılmadı. Aynı proje Windows için uyarısız derlendi.)
+   dosyasını başlat. (Bu komut şimdiye kadar yalnız GitHub'ın Ubuntu makinesinde çalıştı, uyarı vermedi.)
 3. Çalışsın ya da çalışmasın, bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç ve hangi
    kulaklık, hangi telefon, hangi Linux olduğunu yaz. Günlük `~/.local/share/BudsSwitch/budsswitch.log`
    dosyasıdır. Eklemeden önce [Gizlilik](#gizlilik) bölümünün dediği gibi içine bir bak.
@@ -203,9 +203,9 @@ Bugüne kadar ne, nerede çalıştırıldı:
 
 | | Linux | macOS |
 |---|---|---|
-| Derlendi, kendi testlerinden geçti, her pencereyi çizdi | Bir Ubuntu 24.04'te (WSL içinde) | Henüz hiçbir yerde |
-| Pencereler açılıp kullanıldı (tıklama, tuş, zamanlayıcı) | Bellekte. Gerçek ekranda (WSLg) yalnız açıldı | Henüz hiçbir yerde |
-| Normal başlatıldı, ardından ikinci kez başlatıldı | Bir kez, Bluetooth olmadan (WSL'de yok) | Henüz hiçbir yerde |
+| Derlendi, kendi testlerinden geçti, her pencereyi çizdi | Bir Ubuntu 24.04'te (WSL içinde) ve GitHub'ın Ubuntu makinesinde | GitHub'ın macOS makinesinde |
+| Pencereler açılıp kullanıldı (tıklama, tuş, zamanlayıcı) | Bellekte. Ekranda (WSLg ve GitHub makinesinde openbox'lı bir X sunucusu) yalnız açıldı | Bellekte. O makinenin masaüstünde yalnız açıldı |
+| Normal başlatıldı, ardından ikinci kez başlatıldı | Yayınlanan program GitHub makinesinde Bluetooth olmadan açıldı, beş saniye sonra hâlâ çalışıyordu. İkinci başlatma yalnız WSL'de denendi | Yayınlanan program GitHub makinesinde açıldı, beş saniye sonra hâlâ çalışıyordu, alınan tek görüntüde simgesi menü çubuğundaydı. İkinci başlatma denenmedi |
 | Kulaklıkla konuşur | BlueZ için yazıldı, yalnız BlueZ'un ve kulaklığın taklidiyle çalıştırıldı | Yazılmadı |
 | Gerçek Galaxy Buds ile çalıştırıldı | Hiç | Hiç |
 
@@ -223,16 +223,17 @@ Windows'tan farkları:
   panoyu açmaz, bir menü açar. Program çalışırken onu yeniden başlatmak her yerde panoyu açar ve simgenin
   menüsünde "Panoyu aç" satırı vardır.
 - **Kartlar ekran paylaşımında ve kayıtlarda görünür**, tam ekran uygulamaların üstünde de çıkar. Kartın
-  açıldığı tek masaüstünde (WSLg) kart klavye odağını aldı, Windows'ta ise hiç almaz. Başka masaüstü denenmedi.
-  Linux ekranında karta bakan da olmadı, bu yüzden köşelerinin orada saydam çıkıp çıkmadığı bilinmiyor.
+  açıldığı üç masaüstünden ikisinde (WSLg ve GitHub'ın macOS makinesi) kart klavye odağını aldı, Windows'ta ise
+  hiç almaz. openbox altında almadı. Linux ekranında karta bakan henüz olmadı. Birleştiricisi olmayan X
+  sunucusunda pencere saydamlık bildirmedi, yani kartın köşeleri orada saydam çıkmaz.
 - Program çökerse onu yeniden başlatan bir şey yok ve sistemin "hareketi azalt" ayarı okunmuyor. Bilgisayar
   uykudan dönünce program kendiliğinden yeniden bakmaz, panoyu açmak baktırır.
 - Arayüz yazı tipi [Inter](portable/fonts/Inter-LICENSE.txt), simgeler
   [Fluent System Icons](portable/fonts/FluentSystemIcons-LICENSE.txt) yazı tipinden gelir. Windows'un kendi
   yazı tipleri başka sistemde dağıtılamaz.
 - Tek küçük dosya olmaz: Windows'un Windows programı için kendisinin yaptığı işleri orada Avalonia ve Skia
-  yapar ve program onları yanında taşır. Bu ikinci proje Windows için derlendiğinde dört dosyada 28,6 MB tuttu.
-  Linux ve macOS boyutları henüz ölçülmedi.
+  yapar ve program onları yanında taşır. GitHub'ın makinelerinde yayınlandığında Linux için üç dosyada 28,9 MB,
+  macOS için dört dosyada 30,9 MB tuttu.
 - macOS'te program ayrıca imzasız olur. macOS, kullanıcı izin verene kadar böyle bir indirmeyi açmaz.
 
 Nerede ne durur: günlük, `account`, `owner-id` ve `language` dosyaları Linux'ta `~/.local/share/BudsSwitch`,

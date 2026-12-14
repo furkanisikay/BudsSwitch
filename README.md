@@ -197,8 +197,8 @@ To try it on Linux:
 1. Pair the earbuds in the system's Bluetooth settings, and keep **Auto switch** and **Seamless earbud
    connection** on in the earbuds' settings on the phone, as for Windows.
 2. Install the .NET 10 SDK, `clang` and `zlib1g-dev`, then in a copy of this repository run
-   `dotnet publish portable -c Release -r linux-x64 -o publish` and start `publish/BudsSwitch`. (That command
-   has not been run on Linux yet; the same project published for Windows without a warning.)
+   `dotnet publish portable -c Release -r linux-x64 -o publish` and start `publish/BudsSwitch`. (So far that
+   command has run on GitHub's Ubuntu machine only, without a warning.)
 3. Whether it worked or not, please open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) and say
    which earbuds, which phone and which Linux. The log is `~/.local/share/BudsSwitch/budsswitch.log`; look
    through it before you attach it, as [Privacy](#privacy) says.
@@ -207,9 +207,9 @@ What has been run so far, and where:
 
 | | Linux | macOS |
 |---|---|---|
-| Builds, passes the self-test, draws every window | On one Ubuntu 24.04 (under WSL) | Nowhere yet |
-| Windows opened and used (clicks, keys, timers) | In memory; on a real screen (WSLg) opened only | Nowhere yet |
-| Started the plain way, and a second time | Once, without Bluetooth (WSL has none) | Nowhere yet |
+| Builds, passes the self-test, draws every window | On one Ubuntu 24.04 (under WSL) and on GitHub's Ubuntu machine | On GitHub's macOS machine |
+| Windows opened and used (clicks, keys, timers) | In memory. On a screen (WSLg, and an X server with openbox on GitHub's machine) opened only | In memory. On that machine's desktop opened only |
+| Started the plain way, and a second time | The published program on GitHub's machine, without Bluetooth, still running five seconds later. A second time under WSL only | The published program on GitHub's machine, still running five seconds later, its icon on the menu bar in the one picture taken. Never a second time |
 | Talks to the earbuds | Written for BlueZ; run only against a stand-in for BlueZ and for the earbuds | Not written |
 | Run with real Galaxy Buds | Never | Never |
 
@@ -226,17 +226,18 @@ Windows program. What is different from Windows:
 - **The tray icon depends on the desktop.** GNOME shows none without the AppIndicator extension; on macOS a
   click opens a menu, not the panel. Starting the program again while it runs opens the panel everywhere, and
   the icon's menu has "Open panel".
-- **Cards show in screen sharing and recordings** and appear over full-screen apps too. On the one desktop a
-  card was opened on (WSLg) it took the keyboard focus, which it never does on Windows; no other desktop was
-  tried. Nobody has looked at a card on a Linux screen yet, so whether its corners come out see-through there
-  is not known either.
+- **Cards show in screen sharing and recordings** and appear over full-screen apps too. On two of the
+  three desktops a card was opened on (WSLg and GitHub's macOS machine) it took the keyboard focus, which it
+  never does on Windows; under openbox it did not. Nobody has looked at a card on a Linux screen yet. Under
+  the X server without a compositor the window reported no transparency, so the card's corners would not be
+  see-through there.
 - Nothing starts the program again after a crash, the system's "reduce motion" setting is not read, and waking
   from sleep does not make the program look again by itself; opening the panel does.
 - The interface font is [Inter](portable/fonts/Inter-LICENSE.txt) and the icons are from
   [Fluent System Icons](portable/fonts/FluentSystemIcons-LICENSE.txt); Windows' own fonts cannot be shipped.
 - It is not one small file: it carries Avalonia and Skia, which do there what Windows itself does for the
-  Windows program. Built for Windows, this second project came to 28.6 MB in four files; its Linux and macOS
-  sizes were not measured yet.
+  Windows program. Published on GitHub's machines it came to 28.9 MB in three files for Linux and 30.9 MB in
+  four for macOS.
 - On macOS the program would also be unsigned; macOS refuses to open such a download until the user allows it.
 
 Where things are kept: the log, `account`, `owner-id` and `language` in `~/.local/share/BudsSwitch` on Linux and
