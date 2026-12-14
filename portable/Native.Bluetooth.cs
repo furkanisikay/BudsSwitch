@@ -57,6 +57,10 @@ internal static unsafe partial class Native
     private static readonly Dictionary<nint, ((ulong Address, string Name, bool Connected)[] Devices, int Next)> _searches = [];
     private static IBluetooth? _bluetooth;
     private static bool _bluetoothAsked;
+#if DEBUG
+    /// <summary>A stand-in to use in place of the system's Bluetooth; set by a check before anything asks.</summary>
+    internal static IBluetooth? CheckBluetooth;
+#endif
     private static nint _lastBluetoothHandle = 0x2000;
     private static nint _radioWindow, _linkWindow;
 
@@ -67,6 +71,9 @@ internal static unsafe partial class Native
             if (_bluetoothAsked) return _bluetooth;
             _bluetoothAsked = true;
             _bluetooth = OperatingSystem.IsLinux() ? new Bluez() : OperatingSystem.IsMacOS() ? new MacBluetooth() : null;
+#if DEBUG
+            _bluetooth = CheckBluetooth ?? _bluetooth;
+#endif
         }
         _bluetooth?.Start(OnLink, OnRadio);
         return _bluetooth;

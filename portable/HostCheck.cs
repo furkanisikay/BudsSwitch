@@ -30,10 +30,12 @@ internal static unsafe partial class Program
         }
         // With "bluetooth" the watcher asks the system's Bluetooth service to connect the earbuds and writes
         // to them. That is meant for checks/fake-bluez.py on a bus of its own, never for someone's real earbuds.
-        if (args.Contains("bluetooth") && (Environment.GetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS") is not { Length: > 0 } bus
+        // With "fake" as well, the stand-in is inside this program (FakeEarbuds.cs) and no system's Bluetooth is asked at all.
+        if (args.Contains("bluetooth") && args.Contains("fake")) CheckBluetooth = new FakeEarbuds();
+        else if (args.Contains("bluetooth") && (Environment.GetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS") is not { Length: > 0 } bus
             || bus.Contains("system_bus_socket", StringComparison.Ordinal) || !OperatingSystem.IsLinux()))
         {
-            Console.WriteLine("hostcheck: \"bluetooth\" runs only on Linux with DBUS_SYSTEM_BUS_ADDRESS pointing at a private bus that checks/fake-bluez.py answers on");
+            Console.WriteLine("hostcheck: \"bluetooth\" runs only on Linux with DBUS_SYSTEM_BUS_ADDRESS pointing at a private bus that checks/fake-bluez.py answers on; \"bluetooth fake\" runs anywhere");
             return 1;
         }
         Directory.CreateDirectory(folder);
