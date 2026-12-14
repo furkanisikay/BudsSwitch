@@ -153,8 +153,13 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
   approval before committing.
 - Stage files by name. Untracked files such as new sources and pictures under `docs/images` are easy to miss.
 - Every push to `main` runs `.github/workflows/ci.yml`. If `<Version>` in `BudsSwitch.csproj` names a version
-  with no release yet, that same run publishes a public release, with no dry run. Change the version only in the
-  commit that is meant to be released, and say so when asking for approval.
+  with no release yet, that same run publishes a public release. Change the version only in the commit that is
+  meant to be released, and say so when asking for approval.
+- A release is the Windows program, the Linux `.deb` and `.tar.gz` when the Linux job passed, and
+  `SHA256SUMS.txt`. Its text is the version's section of `CHANGELOG.md` followed by the download table; the run
+  fails when that section is missing, so write it in the commit that changes the version. Every run, on any
+  branch, makes the same files and text as its `release` artifact: look at that before a release.
+- macOS is built and tested but not released: it has no Bluetooth code and is not signed.
 - Tags and releases are made by the workflow. Force pushes and hand-made tags need the owner's explicit request.
 - The repository's local git identity is a GitHub noreply address. Commit from the command line with it, not
   through GitHub's web editor, which would publish the account's real address.

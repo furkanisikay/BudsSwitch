@@ -188,20 +188,27 @@ two bytes of each with `owner-id`, and keeps and logs nothing of an advertisemen
 
 ## Linux and macOS
 
-**There is nothing to download for Linux or macOS yet.** Everything above is about the Windows program, the
-only one that has been used with real earbuds. On Linux the program can be built and tried today, and nobody
-has tried it with real earbuds; on macOS it cannot talk to earbuds yet.
+**The Linux program is experimental, and there is no macOS download.** Everything above is about the Windows
+program, the only one that has been used with real earbuds. The Linux program is in each release from 1.2.0
+on, and nobody has tried it with real earbuds; on macOS the program cannot talk to earbuds yet.
 
-To try it on Linux:
+To try it on Linux (64-bit Intel or AMD):
 
 1. Pair the earbuds in the system's Bluetooth settings, and keep **Auto switch** and **Seamless earbud
    connection** on in the earbuds' settings on the phone, as for Windows.
-2. Install the .NET 10 SDK, `clang` and `zlib1g-dev`, then in a copy of this repository run
-   `dotnet publish portable -c Release -r linux-x64 -o publish` and start `publish/BudsSwitch`. (So far that
-   command has run on GitHub's Ubuntu machine only, without a warning.)
+2. On Ubuntu or Debian, download
+   [BudsSwitch-linux-x64.deb](https://github.com/furkanisikay/BudsSwitch/releases/latest/download/BudsSwitch-linux-x64.deb),
+   run `sudo apt install ./BudsSwitch-linux-x64.deb` and start BudsSwitch from the applications menu;
+   `sudo apt remove budsswitch` removes it. On another distribution, unpack
+   [BudsSwitch-linux-x64.tar.gz](https://github.com/furkanisikay/BudsSwitch/releases/latest/download/BudsSwitch-linux-x64.tar.gz)
+   into a folder of its own and run `./BudsSwitch`. Both are built on Ubuntu 24.04 and need a C library at
+   least as new as that system's; the package says so and apt refuses it on an older one.
 3. Whether it worked or not, please open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) and say
    which earbuds, which phone and which Linux. The log is `~/.local/share/BudsSwitch/budsswitch.log`; look
    through it before you attach it, as [Privacy](#privacy) says.
+
+The package was installed on a bare Ubuntu 24.04 by GitHub's machine, started there and removed again. It was
+not installed on any other distribution or version.
 
 What has been run so far, and where:
 

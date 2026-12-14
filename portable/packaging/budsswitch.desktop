@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=BudsSwitch
+GenericName=Galaxy Buds
+GenericName[tr]=Galaxy Buds
+Comment=Auto switch, status and earbud settings for Galaxy Buds
+Comment[tr]=Galaxy Buds için otomatik geçiş, durum ve kulaklık ayarları
+Exec=budsswitch
+Icon=budsswitch
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=earbuds;bluetooth;samsung;
+StartupNotify=false

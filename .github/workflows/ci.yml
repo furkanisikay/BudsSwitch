@@ -17,9 +17,9 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -56,7 +56,7 @@ jobs:
           if (Test-Path $log) { Get-Content $log }
           if (-not $found) { throw "the program did not log '$started'" }
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: BudsSwitch
           path: publish/BudsSwitch.exe
@@ -78,9 +78,9 @@ jobs:
     env:
       APP: portable/bin/Debug/net10.0/BudsSwitch.dll
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -93,7 +93,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang zlib1g-dev dbus python3-dbus python3-gi xvfb openbox
+          sudo apt-get install -y clang zlib1g-dev dbus python3-dbus python3-gi xvfb openbox binutils
 
       - name: Self-test
         run: dotnet run --project portable -c Debug -- --selftest
@@ -164,34 +164,14 @@ jobs:
       # The checks ran as managed code; this shows that the native program starts, knows its version and
       # keeps running. Its log line alone is not enough: the first macOS build wrote it and then died
       # putting its menu on the menu bar.
+      # On macOS it also keeps a picture of the runner's own screen, to see the icon on the menu bar.
       - name: Start the published program
         run: |
           version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
-          if [ "$RUNNER_OS" = Linux ]; then
-            log="$HOME/.local/share/BudsSwitch/budsswitch.log"
-            xvfb-run -a bash -c 'openbox & sleep 1; ./publish/BudsSwitch' 2> "$RUNNER_TEMP/app-errors.txt" &
-          else
-            log="$HOME/Library/Application Support/BudsSwitch/budsswitch.log"
-            ./publish/BudsSwitch 2> "$RUNNER_TEMP/app-errors.txt" &
-          fi
-          found=
-          for i in $(seq 1 40); do
-            sleep 0.5
-            if grep -qF "started, version $version." "$log" 2>/dev/null; then found=yes; break; fi
-          done
-          sleep 5
-          alive=
-          if pgrep -x BudsSwitch > /dev/null; then alive=yes; fi
-          # The runner's own screen, to see the icon on the menu bar.
-          if [ "$RUNNER_OS" = macOS ]; then screencapture -x "$RUNNER_TEMP/pictures/menu-bar.png" || true; fi
-          pkill -x BudsSwitch || true
-          cat "$log" 2>/dev/null || true
-          cat "$RUNNER_TEMP/app-errors.txt"
           ls -l publish
-          [ -n "$found" ] || { echo "the program did not log 'started, version $version.'"; exit 1; }
-          [ -n "$alive" ] || { echo "the program stopped within five seconds of its start"; exit 1; }
+          bash portable/checks/starts.sh ./publish/BudsSwitch "$version" "$RUNNER_TEMP/pictures/menu-bar.png"
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: pictures-${{ matrix.rid }}
@@ -205,17 +185,110 @@ jobs:
           rm -rf publish/*.dSYM
           tar -czf BudsSwitch-${{ matrix.rid }}.tar.gz -C publish .
 
-      - uses: actions/upload-artifact@v7
+      # The package for Ubuntu and Debian, tried the way someone would use it: on a system that has nothing
+      # yet, installed with apt, started by its command, removed again. Before anything else is installed
+      # there, every library the program is linked to and the ones it opens by name must already be present:
+      # that is what shows whether the package asks for enough.
+      - name: Pack as a .deb, install it on a bare Ubuntu, start it, remove it
+        if: runner.os == 'Linux'
+        run: |
+          version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
+          bash portable/packaging/make-deb.sh publish "$version" deb
+          cp deb/budsswitch_*.deb BudsSwitch-linux-x64.deb
+          dpkg-deb --info BudsSwitch-linux-x64.deb
+          dpkg-deb --contents BudsSwitch-linux-x64.deb
+          docker run --rm -v "$PWD:/src:ro" -e VERSION="$version" ubuntu:24.04 bash -euc '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q > /dev/null
+            apt-get install -y -q /src/BudsSwitch-linux-x64.deb > /dev/null
+            missing=$(ldd /opt/budsswitch/BudsSwitch /opt/budsswitch/*.so | grep "not found" || true)
+            for library in libX11.so.6 libICE.so.6 libSM.so.6 libfontconfig.so.1; do
+              ldconfig -p | grep -q "$library" || missing="$missing $library"
+            done
+            if [ -n "$missing" ]; then echo "the package does not ask for: $missing"; exit 1; fi
+            echo "every library is there after installing the package alone"
+            apt-get install -y -q xvfb openbox desktop-file-utils > /dev/null
+            desktop-file-validate /usr/share/applications/budsswitch.desktop
+            bash /src/portable/checks/starts.sh budsswitch "$VERSION"
+            apt-get remove -y -q budsswitch > /dev/null
+            if [ -e /opt/budsswitch ] || [ -e /usr/bin/budsswitch ] || [ -e /usr/share/applications/budsswitch.desktop ]; then
+              echo "removing the package left its files behind"; exit 1
+            fi
+            echo "removed without leaving a file of the package"'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: BudsSwitch-${{ matrix.rid }}
-          path: BudsSwitch-${{ matrix.rid }}.tar.gz
+          path: |
+            BudsSwitch-${{ matrix.rid }}.tar.gz
+            BudsSwitch-${{ matrix.rid }}.deb
+          if-no-files-found: error
+
+  # Gathers what a release carries and writes its text, on every run. The release step below only
+  # publishes what this job made, so a release's files and text can be looked at beforehand, as the
+  # "release" artifact of any run. The Linux program is experimental: when its job failed, the Windows
+  # program is released alone.
+  assemble:
+    name: Assemble the release
+    needs: [build, portable]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: BudsSwitch
+          path: release
+
+      # Present only when the Linux job got through all of its checks; macOS has no say in it.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: BudsSwitch-linux-x64
+          path: release
+
+      - name: Write the checksums and the release text
+        run: |
+          (cd release && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          {
+            # This version's section of the changelog, without its heading.
+            awk -v version="$VERSION" '$1 == "##" && $2 == version { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
+            echo
+            echo "## Download"
+            echo
+            echo "| For | File | How |"
+            echo "|---|---|---|"
+            echo "| Windows 10 and 11, 64-bit | \`BudsSwitch.exe\` | Put it in a folder where it can stay and run it. One file, no .NET installation. |"
+            if [ -f release/BudsSwitch-linux-x64.deb ]; then
+              echo "| Ubuntu and Debian, 64-bit Intel or AMD (experimental) | \`BudsSwitch-linux-x64.deb\` | \`sudo apt install ./BudsSwitch-linux-x64.deb\`, then BudsSwitch in the applications menu. |"
+              echo "| Other Linux, 64-bit Intel or AMD (experimental) | \`BudsSwitch-linux-x64.tar.gz\` | Unpack it into a folder of its own and run \`./BudsSwitch\`. |"
+            fi
+            echo
+            echo "The files are not code-signed, so Windows may warn the first time you run the program: choose **More info**, then **Run anyway**. \`SHA256SUMS.txt\` lists every file's SHA-256. To check that GitHub built a file from this source:"
+            echo
+            echo "    gh attestation verify BudsSwitch.exe --repo $GITHUB_REPOSITORY"
+          } > notes.md
+          cat notes.md
+          grep -q . <(awk -v version="$VERSION" '$1 == "##" && $2 == version { on = 1; next } on && /^## / { exit } on' CHANGELOG.md) \
+            || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            release
+            notes.md
           if-no-files-found: error
 
   # Publishes a release when the checks passed on main and <Version> in BudsSwitch.csproj has none yet.
   release:
     name: Release
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build, assemble]
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: release
@@ -237,25 +310,18 @@ jobs:
             echo "missing=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: steps.existing.outputs.missing
         with:
-          name: BudsSwitch
+          name: release
 
-      - uses: actions/attest@v4
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: steps.existing.outputs.missing
         with:
-          subject-path: BudsSwitch.exe
+          subject-path: release/*
 
       - name: Publish the release
         if: steps.existing.outputs.missing
         run: |
-          sha256sum BudsSwitch.exe > BudsSwitch.exe.sha256
-          gh release create "$TAG" BudsSwitch.exe BudsSwitch.exe.sha256 --target "$GITHUB_SHA" \
-            --title "BudsSwitch ${TAG#v}" --generate-notes --notes-file - <<EOF
-          Download \`BudsSwitch.exe\`, put it in a folder where it can stay, and run it. It is a single file for 64-bit Windows and needs no .NET installation.
-
-          The file is not code-signed, so Windows may warn the first time you run it: choose **More info**, then **Run anyway**. To check that GitHub built it from this source:
-
-              gh attestation verify BudsSwitch.exe --repo $GH_REPO
-          EOF
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" \
+            --title "BudsSwitch ${TAG#v}" --generate-notes --notes-file notes.md

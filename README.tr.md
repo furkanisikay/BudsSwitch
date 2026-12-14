@@ -184,20 +184,27 @@ yayından bir şey saklamaz, günlüğe de yazmaz.
 
 ## Linux ve macOS
 
-**Linux ve macOS için indirilecek bir sürüm henüz yok.** Yukarıda anlatılan her şey Windows programı içindir ve
-gerçek kulaklıkla kullanılmış tek program odur. Linux'ta program bugün derlenip denenebilir, ama gerçek
-kulaklıkla deneyen olmadı. macOS'te ise program henüz kulaklıkla konuşamıyor.
+**Linux programı deneyseldir, macOS için indirilecek bir sürüm yok.** Yukarıda anlatılan her şey Windows programı
+içindir ve gerçek kulaklıkla kullanılmış tek program odur. Linux programı 1.2.0'dan itibaren her sürümde yer
+alır, ama gerçek kulaklıkla deneyen olmadı. macOS'te ise program henüz kulaklıkla konuşamıyor.
 
-Linux'ta denemek için:
+Linux'ta denemek için (64 bit Intel ya da AMD):
 
 1. Kulaklığı sistemin Bluetooth ayarlarından eşleştir. Windows'ta olduğu gibi, telefonda kulaklık ayarlarındaki
    **Otomatik geçiş** ve **Kesintisiz kulaklık bağlantısı** açık olsun.
-2. .NET 10 SDK, `clang` ve `zlib1g-dev` kur. Bu deponun bir kopyasında
-   `dotnet publish portable -c Release -r linux-x64 -o publish` komutunu çalıştır ve `publish/BudsSwitch`
-   dosyasını başlat. (Bu komut şimdiye kadar yalnız GitHub'ın Ubuntu makinesinde çalıştı, uyarı vermedi.)
+2. Ubuntu ya da Debian'da
+   [BudsSwitch-linux-x64.deb](https://github.com/furkanisikay/BudsSwitch/releases/latest/download/BudsSwitch-linux-x64.deb)
+   dosyasını indir, `sudo apt install ./BudsSwitch-linux-x64.deb` komutunu çalıştır ve BudsSwitch'i uygulamalar
+   menüsünden başlat. Kaldırmak için `sudo apt remove budsswitch` yeter. Başka bir dağıtımda
+   [BudsSwitch-linux-x64.tar.gz](https://github.com/furkanisikay/BudsSwitch/releases/latest/download/BudsSwitch-linux-x64.tar.gz)
+   arşivini kendine ait bir klasöre aç ve `./BudsSwitch` dosyasını çalıştır. İkisi de Ubuntu 24.04'te derlenir
+   ve en az o sistemdeki kadar yeni bir C kitaplığı ister. Paket bunu belirtir, apt daha eski sistemde kurmaz.
 3. Çalışsın ya da çalışmasın, bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç ve hangi
    kulaklık, hangi telefon, hangi Linux olduğunu yaz. Günlük `~/.local/share/BudsSwitch/budsswitch.log`
    dosyasıdır. Eklemeden önce [Gizlilik](#gizlilik) bölümünün dediği gibi içine bir bak.
+
+Paketi GitHub'ın makinesi boş bir Ubuntu 24.04'e kurdu, orada başlattı ve kaldırdı. Başka bir dağıtıma ya da
+sürüme kurulmadı.
 
 Bugüne kadar ne, nerede çalıştırıldı:
 

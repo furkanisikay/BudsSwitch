@@ -1,0 +1,63 @@
+name: Something does not work
+description: The program did something wrong, or did nothing where it should have
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Most reports can only be answered with the four things asked first: which earbuds, which phone, which computer, which version.
+  - type: input
+    id: earbuds
+    attributes:
+      label: Earbuds
+      description: The model, and the firmware version if you know it (Galaxy Wearable shows it under "Earbuds software update").
+      placeholder: Galaxy Buds2 Pro
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: The model, or "none" if the earbuds are used without a phone.
+      placeholder: Galaxy S23, One UI 7
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Windows version, or the Linux distribution and desktop. The Bluetooth adapter helps too if you know it.
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BudsSwitch version
+      description: The release you downloaded. The log also has it, in the line "started, version ..." of each start.
+      placeholder: 1.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+      description: What you did, what the program did, and when (the time helps to find it in a log).
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Optional. The History window can copy it; the file is `%LOCALAPPDATA%\BudsSwitch\budsswitch.log` on Windows and `~/.local/share/BudsSwitch/budsswitch.log` on Linux.
+
+        **Read it before you paste it.** It holds the name your earbuds have on the computer, the last two bytes of Bluetooth addresses and the times you used them. Everything pasted here is public. Remove what you do not want to share; the lines around the time of the problem are usually enough.
+      render: text
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before sending
+      options:
+        - label: I looked through what I pasted and it holds nothing I want to keep private.
+          required: true

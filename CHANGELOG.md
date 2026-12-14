@@ -1,0 +1,30 @@
+# Changelog
+
+What changed in each release, for someone who uses the program. The section of a version is also the
+text of its release on GitHub.
+
+## 1.2.0
+
+- **A Linux program, experimental.** The release has a `.deb` for Ubuntu and Debian and a `.tar.gz` for
+  other distributions, both for 64-bit Intel and AMD computers. It was written for BlueZ and has run
+  against stand-in earbuds only, never with real Galaxy Buds; the README says what was tried and where.
+  If you try it, please open an issue and say whether it worked.
+- The Windows program is the same as in 1.1.0: its windows draw byte for byte what they drew before.
+- Every file of a release is listed in `SHA256SUMS.txt` and has a build attestation, not only the Windows program.
+- There is no macOS download. The program builds and is tested for macOS, but it cannot talk to earbuds there yet.
+
+## 1.1.0 (2026-12-11)
+
+- A card with a Connect button appears when your earbuds come out of their case near a PC they did not connect to.
+- Two computers stay connected together and sound moves between them.
+- "Bring earbuds to this PC" in the panel asks Windows to connect them.
+- The earbuds are told again who this PC is after every trip to the case.
+
+## 1.0.0 (2026-12-10)
+
+The first release.
+
+- Writes the auto switch flag on every connection, so that sound moves between a phone and a Windows PC that is not a Samsung one.
+- Shows battery, case, charging and where each earbud is, in a tray panel and in notification cards.
+- Changes noise control and the earbuds' other settings from a window of their own.
+- Keeps a history of connections, drops and switches.
