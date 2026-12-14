@@ -210,7 +210,7 @@ What has been run so far, and where:
 | Builds, passes the self-test, draws every window | On one Ubuntu 24.04 (under WSL) and on GitHub's Ubuntu machine | On GitHub's macOS machine |
 | Windows opened and used (clicks, keys, timers) | In memory. On a screen (WSLg, and an X server with openbox on GitHub's machine) opened only | In memory. On that machine's desktop opened only |
 | Started the plain way, and a second time | The published program on GitHub's machine, without Bluetooth, still running five seconds later. A second time under WSL only | The published program on GitHub's machine, still running five seconds later, its icon on the menu bar in the one picture taken. Never a second time |
-| Talks to the earbuds | Written for BlueZ; run only against a stand-in for BlueZ and for the earbuds | Not written |
+| Talks to the earbuds | Written for BlueZ; run only against a stand-in for BlueZ and for the earbuds | Not written. The code both systems share ran against stand-in earbuds played inside the program |
 | Run with real Galaxy Buds | Never | Never |
 
 In the run against the stand-in the app found the paired earbuds, asked for them, opened both channels, read

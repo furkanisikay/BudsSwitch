@@ -206,7 +206,7 @@ Bugüne kadar ne, nerede çalıştırıldı:
 | Derlendi, kendi testlerinden geçti, her pencereyi çizdi | Bir Ubuntu 24.04'te (WSL içinde) ve GitHub'ın Ubuntu makinesinde | GitHub'ın macOS makinesinde |
 | Pencereler açılıp kullanıldı (tıklama, tuş, zamanlayıcı) | Bellekte. Ekranda (WSLg ve GitHub makinesinde openbox'lı bir X sunucusu) yalnız açıldı | Bellekte. O makinenin masaüstünde yalnız açıldı |
 | Normal başlatıldı, ardından ikinci kez başlatıldı | Yayınlanan program GitHub makinesinde Bluetooth olmadan açıldı, beş saniye sonra hâlâ çalışıyordu. İkinci başlatma yalnız WSL'de denendi | Yayınlanan program GitHub makinesinde açıldı, beş saniye sonra hâlâ çalışıyordu, alınan tek görüntüde simgesi menü çubuğundaydı. İkinci başlatma denenmedi |
-| Kulaklıkla konuşur | BlueZ için yazıldı, yalnız BlueZ'un ve kulaklığın taklidiyle çalıştırıldı | Yazılmadı |
+| Kulaklıkla konuşur | BlueZ için yazıldı, yalnız BlueZ'un ve kulaklığın taklidiyle çalıştırıldı | Yazılmadı. İki sistemin ortak kodu, programın içinde oynatılan taklit kulaklıkla çalıştırıldı |
 | Gerçek Galaxy Buds ile çalıştırıldı | Hiç | Hiç |
 
 Taklitle yapılan denemede uygulama eşleşmiş kulaklığı buldu, bağlanmasını istedi, iki kanalı açtı, pil
