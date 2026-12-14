@@ -274,6 +274,14 @@ internal static unsafe partial class Program
             TrayIcon? icon = TrayIcon.GetIcons(Application.Current!)?.FirstOrDefault();
             Check("Tray_Added_HasIconTooltipAndMenu", icon is { Icon: not null, Menu.Items.Count: > 4 } && icon.ToolTipText == Texts.Tooltip(null));
             Console.WriteLine($"tray menu: {string.Join(" | ", icon?.Menu?.Items.Select(item => item is NativeMenuItem named ? named.Header : "-") ?? [])}");
+            // A second, different menu. macOS takes one menu object from an icon for good: the first build
+            // handed it a new one here and died of it, which only the system's own tray shows.
+            NativeMenu? first = icon?.Menu;
+            Texts.Turkish = !Texts.Turkish;
+            _tray.Update(null);
+            Check("Tray_MenuChanged_RefillsTheSameMenu", first is not null && icon?.Menu == first && (first.Items.FirstOrDefault() as NativeMenuItem)?.Header == Texts.OpenPanel);
+            Texts.Turkish = !Texts.Turkish;
+            _tray.Update(null);
             if (real) Wait(SETTLE_MS * 3);
             if (args.Contains("bluetooth")) Earbuds();
             _tray.Dispose();

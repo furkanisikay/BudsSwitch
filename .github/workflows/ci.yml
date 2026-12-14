@@ -114,14 +114,17 @@ jobs:
           grep -qx "smep FC0B00014304030400000B021EAFCC" "$RUNNER_TEMP/fake-earbuds.txt"
           grep -qx "smep FC0600014400029B97CC" "$RUNNER_TEMP/fake-earbuds.txt"
 
-      # A real X server with a window manager: what the run in memory cannot show. Told, not judged, for now.
+      # The system's own windows, tray and menus: what the run in memory cannot show. On Linux an X server
+      # with a window manager stands in for the screen, on macOS it is the runner's own desktop.
       - name: Open the windows on a screen
-        if: runner.os == 'Linux'
-        continue-on-error: true
         run: |
-          xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
-            openbox & sleep 2
-            dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/screen" real'
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" bash -c '
+              openbox & sleep 2
+              dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/screen" real'
+          else
+            dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/screen" real
+          fi
 
       - name: Draw some pictures
         run: |
@@ -137,26 +140,35 @@ jobs:
       - name: Publish
         run: dotnet publish portable -c Release -r ${{ matrix.rid }} -o publish
 
-      # The checks ran as managed code; this shows that the native program starts and knows its version.
+      # The checks ran as managed code; this shows that the native program starts, knows its version and
+      # keeps running. Its log line alone is not enough: the first macOS build wrote it and then died
+      # putting its menu on the menu bar.
       - name: Start the published program
         run: |
           version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
           if [ "$RUNNER_OS" = Linux ]; then
             log="$HOME/.local/share/BudsSwitch/budsswitch.log"
-            xvfb-run -a bash -c 'openbox & sleep 1; ./publish/BudsSwitch' &
+            xvfb-run -a bash -c 'openbox & sleep 1; ./publish/BudsSwitch' 2> "$RUNNER_TEMP/app-errors.txt" &
           else
             log="$HOME/Library/Application Support/BudsSwitch/budsswitch.log"
-            ./publish/BudsSwitch &
+            ./publish/BudsSwitch 2> "$RUNNER_TEMP/app-errors.txt" &
           fi
           found=
           for i in $(seq 1 40); do
             sleep 0.5
             if grep -qF "started, version $version." "$log" 2>/dev/null; then found=yes; break; fi
           done
+          sleep 5
+          alive=
+          if pgrep -x BudsSwitch > /dev/null; then alive=yes; fi
+          # The runner's own screen, to see the icon on the menu bar.
+          if [ "$RUNNER_OS" = macOS ]; then screencapture -x "$RUNNER_TEMP/pictures/menu-bar.png" || true; fi
           pkill -x BudsSwitch || true
           cat "$log" 2>/dev/null || true
+          cat "$RUNNER_TEMP/app-errors.txt"
           ls -l publish
           [ -n "$found" ] || { echo "the program did not log 'started, version $version.'"; exit 1; }
+          [ -n "$alive" ] || { echo "the program stopped within five seconds of its start"; exit 1; }
 
       - uses: actions/upload-artifact@v7
         if: always()

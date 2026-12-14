@@ -19,6 +19,7 @@ internal sealed unsafe class Tray : IDisposable
     private readonly nint _window;
     private readonly uint _callbackMessage;
     private TrayIcon? _icon;
+    private NativeMenu? _native;
     private BudsStatus? _status;
     private int _look = -1;
     private string _tip = "", _menu = "";
@@ -43,7 +44,10 @@ internal sealed unsafe class Tray : IDisposable
         _status = status;
         if (_icon is null)
         {
-            _icon = new TrayIcon { IsVisible = true };
+            // One menu object for the icon's whole life, refilled when it changes: macOS refuses a second
+            // one ("The menu being updated does not match") and the program died of it at its first start there.
+            _native = new NativeMenu();
+            _icon = new TrayIcon { IsVisible = true, Menu = _native };
             _icon.Clicked += (_, _) => PostMessageW(_window, _callbackMessage, 0, (nint)NIN_SELECT);
             TrayIcon.SetIcons(Application.Current!, [_icon]);
         }
@@ -70,13 +74,12 @@ internal sealed unsafe class Tray : IDisposable
         string described = Describe(menu);
         if (described != _menu)
         {
-            var native = new NativeMenu();
+            _native!.Items.Clear();
             var open = new NativeMenuItem(Texts.OpenPanel);
             open.Click += (_, _) => Program.TogglePanel();
-            native.Add(open);
-            native.Add(new NativeMenuItemSeparator());
-            Fill(native, menu);
-            _icon.Menu = native;
+            _native.Add(open);
+            _native.Add(new NativeMenuItemSeparator());
+            Fill(_native, menu);
             _menu = described;
         }
         DestroyMenu(menu);
@@ -96,6 +99,7 @@ internal sealed unsafe class Tray : IDisposable
         _icon.IsVisible = false;
         _icon.Dispose();
         _icon = null;
+        _native = null;
     }
 
     /// <summary>A menu's items in one text, to tell whether the menu the system shows is still right.</summary>
