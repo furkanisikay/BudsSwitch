@@ -470,9 +470,9 @@ int bs_check(void) {
     BSChannel *channel = [[BSChannel alloc] initWithAddress:0 service:[NSData data]];
     id<IOBluetoothRFCOMMChannelDelegate> delegate = channel;
     uint8_t sent[3] = {0xFD, 0x04, 0x00}, read[8];
-    if (![delegate respondsToSelector:@selector(rfcommChannelData:data:length:)]
-        || ![delegate respondsToSelector:@selector(rfcommChannelOpenComplete:status:)]
-        || ![delegate respondsToSelector:@selector(rfcommChannelClosed:)]) return 1;
+    if (![channel respondsToSelector:@selector(rfcommChannelData:data:length:)]
+        || ![channel respondsToSelector:@selector(rfcommChannelOpenComplete:status:)]
+        || ![channel respondsToSelector:@selector(rfcommChannelClosed:)]) return 1;
     if ([channel wait:0] != 0) return 2;
     [delegate rfcommChannelData:nil data:sent length:sizeof sent];
     if ([channel wait:0] != 1) return 3;
