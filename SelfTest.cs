@@ -106,6 +106,9 @@ internal static class SelfTest
         Check("ReadKey_ServiceOfAnotherMaker_IsNotApple",
             PodsEar.ReadKey("{0000110b-0000-1000-8000-00805f9b34fb}_VID&00010075_PID&a013", "7&1fe5dbbf&0&A1B2C3D4E5F6_C00000000") is null
             && PodsEar.ReadKey("{00001101-0000-1000-8000-00805f9b34fb}_LOCALMFG&0000", "7&3682a0b5&0&A1B2C3D4E5F6_00000006") is null);
+        // A phone or a computer of Apple's is paired with a PC as well; its product number is not one of the headsets'.
+        Check("ReadKey_AppleDeviceThatIsNoHeadset_IsLeftAlone",
+            PodsEar.ReadKey("{0000111f-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&7306", "7&1fe5dbbf&0&A1B2C3D4E5F6_C00000000") is null);
 
         // Whatever is paired with this computer: the look through Windows' registry must come back, with products that are numbers.
         Check("Paired_OnThisComputer_ComesBackWithProductNumbers", PodsEar.Paired().Values.All(product => product != 0));
@@ -113,9 +116,14 @@ internal static class SelfTest
         var ear = new PodsEar(0);
         ear.Expect(0x200E);
         AirPodsAdvert mine = Pods("07 19 01 0E 20 0B 99 8F 03 00 05")!.Value, another = Pods("07 19 01 0E 20 0B 33 8F 03 00 05")!.Value;
-        Check("Accept_AnotherModelOrTooFar_IsNotBelieved", !ear.Accept(Pods("07 19 01 36 20 0B 99 8F 03 00 05")!.Value, 1, -40, 0) && !ear.Accept(mine, 1, -90, 0));
-        Check("Accept_SecondSenderNoLouder_DoesNotTakeOver", ear.Accept(mine, 1, -50, 1000) && !ear.Accept(another, 2, -45, 2000) && ear.Take(0) == mine);
-        Check("Accept_SecondSenderMuchLouderOrAfterSilence_TakesOver", ear.Accept(another, 2, -38, 3000) && ear.Accept(mine, 1, -60, 40_000) && ear.Take(0) == mine && ear.Take(0) is null);
+        Check("Accept_AnotherModelOrTooFar_IsNotHeard",
+            !ear.Accept(Pods("07 19 01 36 20 0B 99 8F 03 00 05")!.Value, 1, -40) && !ear.Accept(mine, 1, -90) && ear.Close() is null);
+        Check("Accept_QuieterSecondSender_DoesNotTakeOver", ear.Accept(mine, 1, -50) && !ear.Accept(another, 2, -55) && ear.Close() == mine);
+        ear.Expect(0x200E);
+        Check("Accept_LouderSecondSender_IsTheOneBelieved", ear.Accept(another, 2, -60) && !ear.Accept(mine, 1, -45) && !ear.Accept(another, 2, -58) && ear.Close() == mine);
+        Check("Accept_SameSenderAgain_BringsItsNewerWord", !ear.Accept(another, 1, -70) && ear.Close() == another);
+        ear.Expect(0x200E);
+        Check("Close_StretchInWhichNothingFit_GivesNothing", ear.Close() is null);
 
         var nearby = new Nearby(0);
         Check("IsNews_FirstInvitation_IsNews", nearby.IsNews(true, 100_000));

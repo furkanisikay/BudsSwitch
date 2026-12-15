@@ -315,10 +315,12 @@ by its name, which is its owner's. Apple's product numbers are listed in
 | 11 to 26 | | encrypted; needs a key only the L2CAP channel gives. Not read |
 
 The same frame comes from anyone's AirPods, and its sender's address changes. BudsSwitch listens only while
-a paired Apple headset is connected, for 20 seconds and then not for two minutes, and believes a frame of
-the connected headset's product number that is louder than -80 dBm; a second sender has to be 10 dB louder
-than the one believed in the last 30 seconds. Another pair of the same model on the same desk can therefore
-be mistaken for the user's. Levels nobody confirmed for ten minutes are taken off the panel.
+a paired Apple headset is connected (product numbers 0x20xx; Apple's phones and computers have others), in
+stretches: every two minutes and when the panel opens, for up to 20 seconds, ending 4 seconds after the
+first frame of the connected headset's product number that is louder than -80 dBm. Of the senders of such
+frames in a stretch the loudest is believed. A pair of the same model that lies nearer to the computer than
+the user's is therefore mistaken for it, and so is the only pair of that model in the room while the user's
+own is silent in its closed case. Levels nobody confirmed for ten minutes are taken off the panel.
 
 Sources, all read and none copied: [furiousMAC/continuity](https://github.com/furiousMAC/continuity) and
 Celosia and Cunche's paper for the layout, [CAPod](https://github.com/d4rken-org/capod) for the bits of

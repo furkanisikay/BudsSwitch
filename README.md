@@ -158,8 +158,9 @@ for the advertisement Galaxy Buds broadcast. Other people's earbuds nearby send 
 two bytes of each with `owner-id`, and keeps and logs nothing of an advertisement, its own earbuds' included.
 
 For AirPods the app reads, in the registry, which paired devices name Apple as their maker; that goes over no
-radio. While one of them is connected it has Windows listen for the broadcast AirPods make, twenty seconds
-every two minutes. Everyone's AirPods nearby make that broadcast. The app looks at the model and the signal
+radio. Only Apple's headsets count, not its phones or computers. While one of them is connected it has Windows
+listen for the broadcast AirPods make, for up to twenty seconds every two minutes and when the panel opens.
+Everyone's AirPods nearby make that broadcast. The app looks at the model and the signal
 strength of each, keeps the levels of the one it believes to be yours until the next one, logs those levels
 when they change, and does not read the encrypted part. Nothing of another pair is kept or logged.
 
@@ -233,8 +234,8 @@ It sends them nothing. The numbers come from the short broadcast AirPods make fo
 
 - **Levels come in steps of 10%,** and the case's is not in every broadcast.
 - **It can show someone else's AirPods.** The broadcast does not say whose earbuds they are. BudsSwitch
-  listens only while your own are connected and believes the nearest pair of the same model; another pair of
-  that model on the same desk can be mistaken for yours.
+  listens only while your own are connected, for a few seconds at a time, and believes the pair of the same
+  model it hears loudest. A pair of that model that lies nearer to the PC than yours is mistaken for yours.
 - **No noise control and no settings.** AirPods take those on a kind of Bluetooth channel that Windows gives
   to drivers only. The programs that offer them on Windows install a driver that needs Windows' test mode;
   BudsSwitch does not. Switch modes on the earbuds themselves.

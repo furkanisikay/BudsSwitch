@@ -29,8 +29,10 @@ internal sealed record BudsStatus(string Name, int? BatteryLeft, int? BatteryRig
 /// <summary>
 /// Waits for paired Galaxy Buds to connect to this PC, enables auto switch for it whenever a connection does
 /// not report the flag, and reports battery levels and audio switches.
-/// Nothing here polls: Windows tells the app window when a Bluetooth device connects or disconnects,
-/// and one thread sleeps in a read on the earbuds' channel. All state lives on the window's thread.
+/// Nothing here polls Galaxy Buds: Windows tells the app window when a Bluetooth device connects or
+/// disconnects, and one thread sleeps in a read on the earbuds' channel. An Apple headset has no channel
+/// to sleep on: while one is connected, a timer has Windows listen for its advertisement now and then
+/// (see <see cref="PodsEar"/>). All state lives on the window's thread.
 /// </summary>
 internal sealed unsafe class BudsWatcher
 {
@@ -43,6 +45,8 @@ internal sealed unsafe class BudsWatcher
     // An Apple headset is listened for this long, then left alone this long: scanning shares the radio with
     // the sound that is playing. Neither time was measured with AirPods.
     private const uint PODS_LISTEN_MS = 20_000, PODS_PAUSE_MS = 120_000;
+    // After the first advertisement that fits, the others in reach get this long to be heard too: the loudest is believed.
+    private const uint PODS_SETTLE_MS = 4000;
     // Levels nobody has confirmed for this long are no longer shown.
     private const long PODS_STALE_MS = 600_000;
     // On 12-11 the link came up within 5 seconds of each of 8 requests, and the channel opened about 2 seconds later.
@@ -137,6 +141,8 @@ internal sealed unsafe class BudsWatcher
     private readonly nint _window;
     private readonly Nearby _nearby;
     private readonly PodsEar _pods;
+    /// <summary>A stretch of listening for the connected Apple headset is under way, whether or not Windows could start it.</summary>
+    private bool _podsStretch;
     private readonly Dictionary<ulong, string> _candidates = [];
     /// <summary>The candidates that are Apple headsets, with their product numbers.</summary>
     private Dictionary<ulong, ushort> _apple = [];
@@ -257,7 +263,7 @@ internal sealed unsafe class BudsWatcher
         {
             // No channel ends when an Apple headset goes without a word, after sleep for one.
             if (!IsConnected(pods.Address)) EndPods();
-            else if (!_pods.Listening) ListenForPods(pods);
+            else if (!_podsStretch) ListenForPods(pods);
         }
         // A session that is running or about to be retried already covers the connection.
         if (_session is not null || _pendingAddress != 0) return;
@@ -279,7 +285,7 @@ internal sealed unsafe class BudsWatcher
     /// </summary>
     private void ListenWhileAway(bool afterDisconnect = false)
     {
-        if (_radio != 0 && _session is null && _pendingAddress == 0 && _candidates.Count > 0) _nearby.Listen(KnownOwnerId, afterDisconnect);
+        if (_radio != 0 && _session is null && _pendingAddress == 0 && Candidate(galaxyOnly: true) is not null) _nearby.Listen(KnownOwnerId, afterDisconnect);
         else _nearby.Stop();
     }
 
@@ -287,7 +293,7 @@ internal sealed unsafe class BudsWatcher
     public void OnHeard(nint what)
     {
         if (!_nearby.OnHeard(what, Environment.TickCount64)) return;
-        if (Take is TakeState.Ready or TakeState.NoAnswer) Notify?.Invoke(BudsEvent.Nearby, new BudsStatus(_candidates.Values.First(), null, null, null));
+        if (Take is (TakeState.Ready or TakeState.NoAnswer) && Candidate(galaxyOnly: true) is { } galaxy) Notify?.Invoke(BudsEvent.Nearby, new BudsStatus(galaxy, null, null, null));
         else Log.Write($"{Log.DIAGNOSTIC}no card for the earbuds nearby: {Take}");
     }
 
@@ -298,8 +304,7 @@ internal sealed unsafe class BudsWatcher
     public void TakeHere()
     {
         if (Take is not (TakeState.Ready or TakeState.NoAnswer)) return;
-        // ponytail: the first paired pair. A choice between pairs when someone has two.
-        string name = _candidates.Values.First();
+        string name = Candidate(galaxyOnly: false)!;
         _take = TakeState.Asking;
         // Activating the audio drivers can take a moment; the window's thread does not wait for it.
         new Thread(() => Log.Write($"{name}: asked over to this PC, {BtAudio.RequestConnect(name)} audio driver(s) took the request"))
@@ -334,15 +339,23 @@ internal sealed unsafe class BudsWatcher
         }
         else if (id == PODS_TIMER && _session is { Model: not 0 } pods)
         {
-            if (!_pods.Listening)
+            if (!_podsStretch)
             {
                 ListenForPods(pods);
                 return;
             }
-            // Nothing heard: in the closed case and out of reach a headset is silent.
-            _pods.Stop();
+            // The stretch is over, with the loudest pair that was heard or with nothing: in the closed case
+            // and out of reach a headset is silent, and listening may not have started at all.
+            _podsStretch = false;
             BudsStatus bare = new(pods.Name, null, null, null) { Model = pods.Model };
-            if (Environment.TickCount64 - pods.HeardAt > PODS_STALE_MS) SetStatus(bare);
+            if (_pods.Close() is { } advert)
+            {
+                BudsStatus status = advert.ToStatus(pods.Name);
+                if (status != Status) Log.Write($"{pods.Name}: heard, {Texts.Levels(status) ?? "no levels"}");
+                pods.HeardAt = Environment.TickCount64;
+                SetStatus(status);
+            }
+            else if (Environment.TickCount64 - pods.HeardAt > PODS_STALE_MS) SetStatus(bare);
             Tell(pods, Status ?? bare, settled: true, switchedHere: false);
             SetTimer(_window, PODS_TIMER, PODS_PAUSE_MS, 0);
         }
@@ -483,42 +496,47 @@ internal sealed unsafe class BudsWatcher
         }
     }
 
+    /// <summary>Begins a stretch of listening for the connected Apple headset; <see cref="PODS_TIMER"/> ends it.</summary>
     private void ListenForPods(Session session)
     {
+        _podsStretch = true;
         _pods.Listen(session.Model);
         SetTimer(_window, PODS_TIMER, PODS_LISTEN_MS, 0);
     }
 
-    /// <summary>Handles <see cref="PodsEar.MSG_HEARD"/>: the connected Apple headset was heard.</summary>
+    /// <summary>Handles <see cref="PodsEar.MSG_HEARD"/>.</summary>
     public void OnPodsHeard(nint what)
     {
-        if (_pods.Take(what) is not { } advert || _session is not { Model: not 0 } session) return;
-        BudsStatus status = advert.ToStatus(session.Name);
-        if (status != Status) Log.Write($"{session.Name}: heard, {Texts.Levels(status) ?? "no levels"}");
-        session.HeardAt = Environment.TickCount64;
-        SetStatus(status);
-        Tell(session, status, settled: true, switchedHere: false);
-        // Once heard there is nothing new for a while.
-        _pods.Stop();
-        SetTimer(_window, PODS_TIMER, PODS_PAUSE_MS, 0);
+        if (what == PodsEar.ENDED) _pods.OnEnded();
+        // A pair of the model was heard: the stretch goes on a little for a louder one, then ends.
+        else if (_podsStretch && _session is { Model: not 0 }) SetTimer(_window, PODS_TIMER, PODS_SETTLE_MS, 0);
     }
 
     private void EndPods()
     {
         KillTimer(_window, PODS_TIMER);
+        _podsStretch = false;
         _pods.Stop();
         _session = null;
         SetStatus(null);
     }
 
+    /// <summary>The name of a paired pair to offer or to ask over: Galaxy Buds before an Apple headset.</summary>
+    /// <param name="galaxyOnly">For what only Galaxy Buds do; null when none is paired.</param>
+    // ponytail: the first paired pair of its kind. A choice between pairs when someone has two.
+    private string? Candidate(bool galaxyOnly) =>
+        _candidates.FirstOrDefault(pair => !_apple.ContainsKey(pair.Key)).Value ?? (galaxyOnly ? null : _candidates.Values.FirstOrDefault());
+
     private void OnLink(ulong address, bool connected)
     {
         if (connected)
         {
-            if (_session is not null) return;
             // Earbuds paired after the app started are not in the list yet.
             if (!_candidates.ContainsKey(address)) RefreshCandidates();
             if (!_candidates.ContainsKey(address)) return;
+            // Galaxy Buds have a flag to be given; an Apple headset that is only heard makes room for them.
+            if (_session is { Model: not 0 } && !_apple.ContainsKey(address)) EndPods();
+            if (_session is not null) return;
             _attempt = 0;
             ConnectSoon(address, CONNECT_DELAY_MS);
             return;
@@ -649,7 +667,8 @@ internal sealed unsafe class BudsWatcher
                 // Galaxy Buds by their name, Apple's headsets by the maker they gave Windows: those are named after their owner.
                 if (!name.Contains(NAME_HINT, StringComparison.OrdinalIgnoreCase) && !_apple.ContainsKey(device.Address)) continue;
                 _candidates[device.Address] = name;
-                if (device.Connected != 0 && connected == 0) connected = device.Address;
+                // Of two that are connected, Galaxy Buds come before an Apple headset.
+                if (device.Connected != 0 && (connected == 0 || (_apple.ContainsKey(connected) && !_apple.ContainsKey(device.Address)))) connected = device.Address;
             }
             while (BluetoothFindNextDevice(find, &device) != 0);
             BluetoothFindDeviceClose(find);

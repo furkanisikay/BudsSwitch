@@ -155,8 +155,9 @@ uygulama her yayının iki baytını `owner-id` ile karşılaştırır ve kendi 
 yayından bir şey saklamaz, günlüğe de yazmaz.
 
 AirPods için uygulama, eşleşmiş cihazlardan hangilerinin üreticisinin Apple olduğunu kayıt defterinden okur. Bu
-iş sırasında havaya hiçbir şey çıkmaz. Bu cihazlardan biri bağlıyken Windows'a AirPods'un yaptığı yayını dinletir:
-iki dakikada bir, yirmi saniye boyunca. Yakındaki herkesin AirPods'u bu yayını yapar. Uygulama her yayının
+iş sırasında havaya hiçbir şey çıkmaz. Yalnız Apple'ın kulaklıkları sayılır, telefonları ve bilgisayarları
+sayılmaz. Bu cihazlardan biri bağlıyken Windows'a AirPods'un yaptığı yayını dinletir: iki dakikada bir ve pano
+açıldığında, en çok yirmi saniye boyunca. Yakındaki herkesin AirPods'u bu yayını yapar. Uygulama her yayının
 modeline ve sinyal gücüne bakar, seninki saydığının pil düzeylerini bir sonraki yayına kadar tutar ve düzeyler
 değiştiğinde günlüğe yazar. Yayının şifreli kısmını okumaz. Başka bir çiftten hiçbir şey saklamaz ve günlüğe
 yazmaz.
@@ -232,8 +233,8 @@ Bunun sonuçları:
 
 - **Pil düzeyi %10 adımlarla gelir.** Kutunun düzeyi her yayında bulunmaz.
 - **Başkasının AirPods'unu gösterebilir.** Yayın kulaklığın kime ait olduğunu söylemez. BudsSwitch yalnız senin
-  kulaklığın bağlıyken dinler ve aynı modelden en yakındaki çifte inanır. Aynı masadaki aynı model bir çift
-  seninkiyle karışabilir.
+  kulaklığın bağlıyken, birkaç saniyelik aralıklarla dinler ve aynı modelden en güçlü duyduğu çifte inanır.
+  Bilgisayara seninkinden yakın duran aynı model bir çift seninki sanılır.
 - **Gürültü kontrolü ve ayarlar yok.** AirPods bunları Windows'un yalnız sürücülere açtığı bir Bluetooth
   kanalından alır. Windows'ta bunları sunan programlar, Windows'un test kipini isteyen bir sürücü kurar.
   BudsSwitch sürücü kurmaz. Modu kulaklığın sapından değiştirirsin.
