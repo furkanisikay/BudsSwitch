@@ -28,6 +28,14 @@ for _ in $(seq 1 40); do
   sleep 0.5
   if grep -qF "started, version $version." "$log" 2>/dev/null; then started=yes; break; fi
 done
+# WAIT_FOR names a later log line to wait for, up to a minute: the Intel half of a Mac program takes its
+# time on a machine that has to translate it first.
+if [ -n "${WAIT_FOR:-}" ]; then
+  for _ in $(seq 1 120); do
+    if grep -qF "$WAIT_FOR" "$log" 2>/dev/null; then break; fi
+    sleep 0.5
+  done
+fi
 sleep 5
 # The program's own process, by the number it logged: its name differs with how it was started.
 pid=$(sed -n 's/.*started, version [0-9.]*, pid \([0-9]*\).*/\1/p' "$log" 2>/dev/null | tail -1)

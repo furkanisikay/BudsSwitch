@@ -237,10 +237,11 @@ jobs:
           cp -R "$RUNNER_TEMP/image/BudsSwitch.app" "$RUNNER_TEMP/BudsSwitch.app"
           hdiutil detach "$RUNNER_TEMP/image" -quiet
           program="$RUNNER_TEMP/BudsSwitch.app/Contents/MacOS/BudsSwitch"
+          export WAIT_FOR="Bluetooth: macOS, radio"
           bash portable/checks/starts.sh "$program" "$version" "$RUNNER_TEMP/pictures/menu-bar.png" | tee "$RUNNER_TEMP/start.txt"
-          grep "Bluetooth: macOS" "$RUNNER_TEMP/start.txt"
+          grep "Bluetooth: macOS, radio" "$RUNNER_TEMP/start.txt"
           RUN_UNDER="arch -x86_64" bash portable/checks/starts.sh "$program" "$version" | tee "$RUNNER_TEMP/start-intel.txt"
-          grep "Bluetooth: macOS" "$RUNNER_TEMP/start-intel.txt"
+          grep "Bluetooth: macOS, radio" "$RUNNER_TEMP/start-intel.txt"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
