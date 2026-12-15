@@ -151,6 +151,23 @@ phone connected alongside (see Known limits). While paired earbuds are not conne
 for the advertisement Galaxy Buds broadcast. Other people's earbuds nearby send the same kind; the app compares
 two bytes of each with `owner-id`, and keeps and logs nothing of an advertisement, its own earbuds' included.
 
+## Code signing policy
+
+No release is code-signed yet. On 15 December 2026 the project applied to the
+[SignPath Foundation](https://signpath.org)'s program for open source projects and has no answer so far. If it is
+accepted, the Windows program will be signed from the next release on: free code signing provided by
+[SignPath.io](https://signpath.io), certificate by SignPath Foundation. This section will say which releases are
+signed.
+
+- **Committers, reviewers and approvers:** [furkanisikay](https://github.com/furkanisikay), who owns this
+  repository and is its only maintainer. Changes from anyone else arrive as pull requests and are reviewed before
+  they are merged, and the same person approves each signing request.
+- **Where the files come from:** every release is built by GitHub Actions from the source in this repository
+  ([ci.yml](.github/workflows/ci.yml)), never on a developer's machine, and carries a build attestation.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically
+  requested by the user or the person installing or operating it. It has no network code; [Privacy](#privacy)
+  says what it keeps on the computer.
+
 ## Known limits
 
 - The earbuds are recognized by name only. Rename them in Windows to something without "Buds" and they are not found.
@@ -188,9 +205,10 @@ two bytes of each with `owner-id`, and keeps and logs nothing of an advertisemen
 
 ## Linux and macOS
 
-**The Linux program is experimental, and there is no macOS download.** Everything above is about the Windows
-program, the only one that has been used with real earbuds. The Linux program is in each release from 1.2.0
-on, and nobody has tried it with real earbuds; on macOS the program cannot talk to earbuds yet.
+**The Linux and macOS programs are experimental.** Everything above is about the Windows program, the only one
+that has been used with real earbuds. The Linux program is in each release from 1.2.0 on. The macOS app is in a
+release only when it is signed and Apple has notarized it; look for `BudsSwitch-macos.dmg` among the release's
+files. Nobody has tried either with real earbuds.
 
 To try it on Linux (64-bit Intel or AMD):
 
@@ -210,20 +228,37 @@ To try it on Linux (64-bit Intel or AMD):
 The package was installed on a bare Ubuntu 24.04 by GitHub's machine, started there and removed again. It was
 not installed on any other distribution or version.
 
+To try it on a Mac (Apple silicon or Intel):
+
+1. Pair the earbuds in System Settings, Bluetooth, and keep the same two settings on in the phone.
+2. Open `BudsSwitch-macos.dmg` from the
+   [latest release](https://github.com/furkanisikay/BudsSwitch/releases/latest), drag BudsSwitch onto
+   Applications and start it. macOS asks once whether BudsSwitch may use Bluetooth; until you allow it the app
+   behaves as on a Mac without Bluetooth. Its icon is on the menu bar, not in the Dock.
+3. To remove it: turn "Start at login" off, quit it from its menu, and delete the app and
+   `~/Library/Application Support/BudsSwitch`.
+4. Please open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) with what happened. The log is
+   `~/Library/Application Support/BudsSwitch/budsswitch.log`.
+
+[BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac) by onurakbas is a native macOS port of this program
+that has run on real earbuds. Until someone reports that this one works, that is the better choice on a Mac.
+
 What has been run so far, and where:
 
 | | Linux | macOS |
 |---|---|---|
 | Builds, passes the self-test, draws every window | On one Ubuntu 24.04 (under WSL) and on GitHub's Ubuntu machine | On GitHub's macOS machine |
 | Windows opened and used (clicks, keys, timers) | In memory. On a screen (WSLg, and an X server with openbox on GitHub's machine) opened only | In memory. On that machine's desktop opened only |
-| Started the plain way, and a second time | The published program on GitHub's machine, without Bluetooth, still running five seconds later. A second time under WSL only | The published program on GitHub's machine, still running five seconds later, its icon on the menu bar in the one picture taken. Never a second time |
-| Talks to the earbuds | Written for BlueZ; run only against a stand-in for BlueZ and for the earbuds | Not written. The code both systems share ran against stand-in earbuds played inside the program |
+| Started the plain way, and a second time | The published program on GitHub's machine, without Bluetooth, still running five seconds later. A second time under WSL only | The app, taken out of its disk image on GitHub's machine: the Apple silicon half and, through Rosetta, the Intel half, each still running five seconds later; its icon on the menu bar and none in the Dock in the one picture looked at. Never a second time |
+| Talks to the earbuds | Written for BlueZ; run only against a stand-in for BlueZ and for the earbuds | Written for IOBluetooth. GitHub's machine has no radio: there the app asked macOS, was allowed and was told that no radio is on, and the library's own check passed (what the system would deliver reaches a reader). The code both systems share ran against stand-in earbuds played inside the program |
 | Run with real Galaxy Buds | Never | Never |
 
 In the run against the stand-in the app found the paired earbuds, asked for them, opened both channels, read
 the levels and, four seconds later, wrote exactly the two frames listed under
 [What it sends to your earbuds](#what-it-sends-to-your-earbuds). That run cannot show that a real BlueZ finds
-the channels of real earbuds, or that real earbuds take the flag from a Linux computer.
+the channels of real earbuds, or that real earbuds take the flag from a Linux computer. On macOS nothing of
+this is shown at all for the system's own Bluetooth: no call that opens a channel there has ever been made
+against a device.
 
 The folder [portable](portable) builds the same windows, the same drawing and the same protocol code as the
 Windows program. What is different from Windows:
@@ -243,9 +278,13 @@ Windows program. What is different from Windows:
 - The interface font is [Inter](portable/fonts/Inter-LICENSE.txt) and the icons are from
   [Fluent System Icons](portable/fonts/FluentSystemIcons-LICENSE.txt); Windows' own fonts cannot be shipped.
 - It is not one small file: it carries Avalonia and Skia, which do there what Windows itself does for the
-  Windows program. Published on GitHub's machines it came to 28.9 MB in three files for Linux and 30.9 MB in
-  four for macOS.
-- On macOS the program would also be unsigned; macOS refuses to open such a download until the user allows it.
+  Windows program. Published on GitHub's machines it came to 28.9 MB in three files for Linux, and to a disk
+  image of 20.9 MB for macOS, which holds the app for both kinds of Mac.
+- The macOS app is signed with a Developer ID certificate and notarized only in a release. Built anywhere else
+  (a fork, a pull request, your own Mac) its signature is an ad hoc one, and another Mac refuses to open it
+  until its owner allows that by hand.
+- On macOS the app has no icon in the Dock and no menu of its own at the top of the screen; everything is
+  reached from its icon on the menu bar.
 
 Where things are kept: the log, `account`, `owner-id` and `language` in `~/.local/share/BudsSwitch` on Linux and
 `~/Library/Application Support/BudsSwitch` on macOS; "Start at login" writes
@@ -256,7 +295,8 @@ For working on it (macOS needs Xcode's command line tools in place of `clang` an
 ```sh
 dotnet run --project portable -c Debug -- --selftest
 BUDSSWITCH_CHECK_DATA=/tmp/budsswitch-check dotnet run --project portable -c Debug -- --hostcheck /tmp/budsswitch-pictures
-dotnet publish portable -c Release -r linux-x64 -o publish      # or osx-arm64
+dotnet publish portable -c Release -r linux-x64 -o publish      # or osx-arm64, osx-x64
+bash portable/packaging/make-mac.sh publish publish-x64 1.2.0 mac    # on a Mac: the app and its disk image
 ```
 
 `--hostcheck` opens the real windows in memory, uses them the way a user would and saves what they showed. It
@@ -294,8 +334,8 @@ Both modes exist only in a Debug build. The published program, `publish\BudsSwit
 
 Every push to `main` runs the self-test on GitHub, builds the program and starts it once
 ([ci.yml](.github/workflows/ci.yml)). When that passes and `<Version>` in `BudsSwitch.csproj` names a version
-that has no release yet, the same run publishes the release with the executable. So a new release is a change of
-that one number.
+that has no release yet, the same run publishes the release: the Windows program, the Linux packages when the
+Linux checks passed, and `SHA256SUMS.txt`. Its text is that version's section of [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
 
@@ -314,6 +354,10 @@ How long the earbuds keep the flag, and the layout of the message that also carr
 [galaxy-buds-multipoint](https://github.com/id6917824/galaxy-buds-multipoint). Asking Windows to connect a paired
 audio device is documented by Microsoft as
 [KSPROPERTY_ONESHOT_RECONNECT](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect).
+
+On macOS, the order of the IOBluetooth calls that open a channel, and two things that framework gets wrong
+there, come from [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac) by onurakbas, a port of this
+program to a native menu bar app that has run on real earbuds. If you have a Mac, that is the one to use today.
 
 Samsung and Galaxy Buds are trademarks of Samsung Electronics. This project is not affiliated with or endorsed by
 Samsung. It talks to your earbuds in ways their maker does not support; use it at your own risk.

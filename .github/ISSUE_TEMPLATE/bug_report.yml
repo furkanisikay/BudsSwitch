@@ -35,7 +35,7 @@ body:
     attributes:
       label: BudsSwitch version
       description: The release you downloaded. The log also has it, in the line "started, version ..." of each start.
-      placeholder: 1.1.0
+      placeholder: 1.2.0
     validations:
       required: true
   - type: textarea

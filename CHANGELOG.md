@@ -11,7 +11,11 @@ text of its release on GitHub.
   If you try it, please open an issue and say whether it worked.
 - The Windows program is the same as in 1.1.0: its windows draw byte for byte what they drew before.
 - Every file of a release is listed in `SHA256SUMS.txt` and has a build attestation, not only the Windows program.
-- There is no macOS download. The program builds and is tested for macOS, but it cannot talk to earbuds there yet.
+- **A macOS app, experimental.** One app for Apple silicon and Intel Macs, in a disk image. It talks to the
+  earbuds through macOS's own Bluetooth, and like the Linux program it has never met real Galaxy Buds: the
+  machines that build it have no Bluetooth. A release carries `BudsSwitch-macos.dmg` only when it is signed
+  and Apple has notarized it. [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac), a native port by
+  onurakbas, has run on real earbuds and is the one to use on a Mac today.
 
 ## 1.1.0 (2026-12-11)
 

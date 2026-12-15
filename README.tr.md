@@ -148,6 +148,23 @@ Windows'a Galaxy Buds'ın yaydığı yayını dinletir. Yakındaki başkaların�
 uygulama her yayının iki baytını `owner-id` ile karşılaştırır ve kendi kulaklığınınki de içinde olmak üzere hiçbir
 yayından bir şey saklamaz, günlüğe de yazmaz.
 
+## Kod imzalama politikası (Code signing policy)
+
+Henüz hiçbir sürüm kod imzalı değil. Proje 15 Aralık 2026'da [SignPath Foundation](https://signpath.org)'ın açık
+kaynak projelere yönelik programına başvurdu, yanıt gelmedi. Başvuru kabul edilirse Windows programı sonraki
+sürümden başlayarak imzalanacak: ücretsiz kod imzalamayı [SignPath.io](https://signpath.io) sağlar, sertifika
+SignPath Foundation'ındır. Hangi sürümlerin imzalı olduğu bu bölümde yazacak.
+
+- **Kod yazan, inceleyen ve onaylayan:** bu deponun sahibi ve tek bakımcısı
+  [furkanisikay](https://github.com/furkanisikay). Başkalarının değişiklikleri çekme isteğiyle gelir ve
+  birleştirilmeden önce incelenir. Her imzalama isteğini de aynı kişi onaylar.
+- **Dosyalar nereden gelir:** her sürümü GitHub Actions bu depodaki kaynaktan derler
+  ([ci.yml](.github/workflows/ci.yml)). Hiçbir sürüm bir geliştiricinin bilgisayarında derlenmez ve her dosyanın
+  derleme kanıtı vardır.
+- **Gizlilik:** bu program, kullanıcı ya da programı kuran ve işleten kişi özellikle istemedikçe başka ağ
+  sistemlerine hiçbir bilgi aktarmaz. Programda ağ kodu yok, bilgisayarda ne tuttuğu [Gizlilik](#gizlilik)
+  bölümünde yazıyor.
+
 ## Bilinen sınırlar
 
 - Kulaklık yalnız adından tanınır. Windows'ta adı değiştirilip içinden "Buds" çıkarılırsa bulunmaz.
@@ -184,9 +201,10 @@ yayından bir şey saklamaz, günlüğe de yazmaz.
 
 ## Linux ve macOS
 
-**Linux programı deneyseldir, macOS için indirilecek bir sürüm yok.** Yukarıda anlatılan her şey Windows programı
-içindir ve gerçek kulaklıkla kullanılmış tek program odur. Linux programı 1.2.0'dan itibaren her sürümde yer
-alır, ama gerçek kulaklıkla deneyen olmadı. macOS'te ise program henüz kulaklıkla konuşamıyor.
+**Linux ve macOS programları deneyseldir.** Yukarıda anlatılan her şey Windows programı içindir ve gerçek
+kulaklıkla kullanılmış tek program odur. Linux programı 1.2.0'dan itibaren her sürümde yer alır. macOS
+uygulaması bir sürüme yalnız imzalanıp Apple'ın noter onayını aldığında girer, sürümün dosyaları arasında
+`BudsSwitch-macos.dmg` var mı diye bak. İkisini de gerçek kulaklıkla deneyen olmadı.
 
 Linux'ta denemek için (64 bit Intel ya da AMD):
 
@@ -206,20 +224,37 @@ Linux'ta denemek için (64 bit Intel ya da AMD):
 Paketi GitHub'ın makinesi boş bir Ubuntu 24.04'e kurdu, orada başlattı ve kaldırdı. Başka bir dağıtıma ya da
 sürüme kurulmadı.
 
+Mac'te denemek için (Apple silicon ya da Intel):
+
+1. Kulaklığı Sistem Ayarları, Bluetooth bölümünden eşleştir. Telefondaki aynı iki ayar açık olsun.
+2. [Son sürümdeki](https://github.com/furkanisikay/BudsSwitch/releases/latest) `BudsSwitch-macos.dmg` dosyasını
+   aç, BudsSwitch'i Applications klasörüne sürükle ve başlat. macOS bir kez BudsSwitch'in Bluetooth kullanıp
+   kullanamayacağını sorar. Sen izin verene kadar uygulama Bluetooth'u olmayan bir Mac'teki gibi davranır.
+   Simgesi menü çubuğundadır, Dock'ta görünmez.
+3. Kaldırmak için "Oturum açılınca başlat"ı kapat, menüsünden çık, sonra uygulamayı ve
+   `~/Library/Application Support/BudsSwitch` klasörünü sil.
+4. Ne olduğunu bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) açıp yaz. Günlük
+   `~/Library/Application Support/BudsSwitch/budsswitch.log` dosyasıdır.
+
+onurakbas'ın [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac) çalışması bu programın macOS için
+yeniden yazılmış halidir ve gerçek kulaklıkla çalıştı. Bunun çalıştığını bildiren biri çıkana kadar Mac'te
+daha iyi seçenek odur.
+
 Bugüne kadar ne, nerede çalıştırıldı:
 
 | | Linux | macOS |
 |---|---|---|
 | Derlendi, kendi testlerinden geçti, her pencereyi çizdi | Bir Ubuntu 24.04'te (WSL içinde) ve GitHub'ın Ubuntu makinesinde | GitHub'ın macOS makinesinde |
 | Pencereler açılıp kullanıldı (tıklama, tuş, zamanlayıcı) | Bellekte. Ekranda (WSLg ve GitHub makinesinde openbox'lı bir X sunucusu) yalnız açıldı | Bellekte. O makinenin masaüstünde yalnız açıldı |
-| Normal başlatıldı, ardından ikinci kez başlatıldı | Yayınlanan program GitHub makinesinde Bluetooth olmadan açıldı, beş saniye sonra hâlâ çalışıyordu. İkinci başlatma yalnız WSL'de denendi | Yayınlanan program GitHub makinesinde açıldı, beş saniye sonra hâlâ çalışıyordu, alınan tek görüntüde simgesi menü çubuğundaydı. İkinci başlatma denenmedi |
-| Kulaklıkla konuşur | BlueZ için yazıldı, yalnız BlueZ'un ve kulaklığın taklidiyle çalıştırıldı | Yazılmadı. İki sistemin ortak kodu, programın içinde oynatılan taklit kulaklıkla çalıştırıldı |
+| Normal başlatıldı, ardından ikinci kez başlatıldı | Yayınlanan program GitHub makinesinde Bluetooth olmadan açıldı, beş saniye sonra hâlâ çalışıyordu. İkinci başlatma yalnız WSL'de denendi | Uygulama GitHub makinesinde disk görüntüsünden çıkarılıp başlatıldı: Apple silicon yarısı ve Rosetta üzerinden Intel yarısı, ikisi de beş saniye sonra hâlâ çalışıyordu. Bakılan tek görüntüde simgesi menü çubuğundaydı, Dock'ta yoktu. İkinci başlatma denenmedi |
+| Kulaklıkla konuşur | BlueZ için yazıldı, yalnız BlueZ'un ve kulaklığın taklidiyle çalıştırıldı | IOBluetooth için yazıldı. GitHub'ın makinesinde radyo yok: uygulama orada macOS'e sordu, izin aldı ve açık radyo olmadığı yanıtını aldı. Kitaplığın kendi denetimi geçti (sistemin teslim edeceği veri okuyana ulaşıyor). İki sistemin ortak kodu, programın içinde oynatılan taklit kulaklıkla çalıştırıldı |
 | Gerçek Galaxy Buds ile çalıştırıldı | Hiç | Hiç |
 
 Taklitle yapılan denemede uygulama eşleşmiş kulaklığı buldu, bağlanmasını istedi, iki kanalı açtı, pil
 düzeylerini okudu ve dört saniye sonra [Kulaklığa ne gönderir](#kulaklığa-ne-gönderir) bölümündeki iki iletiyi
 baytı baytına yazdı. Bu deneme iki şeyi gösteremez: gerçek bir BlueZ'un gerçek kulaklığın kanallarını bulduğunu
-ve gerçek kulaklığın işareti bir Linux bilgisayardan kabul ettiğini.
+ve gerçek kulaklığın işareti bir Linux bilgisayardan kabul ettiğini. macOS'te sistemin kendi Bluetooth'u için
+bunların hiçbiri gösterilmedi: orada kanal açan hiçbir çağrı bugüne kadar bir cihaza karşı yapılmadı.
 
 [portable](portable) klasörü Windows programındaki pencereleri, çizimi ve protokol kodunu olduğu gibi derler.
 Windows'tan farkları:
@@ -239,9 +274,13 @@ Windows'tan farkları:
   [Fluent System Icons](portable/fonts/FluentSystemIcons-LICENSE.txt) yazı tipinden gelir. Windows'un kendi
   yazı tipleri başka sistemde dağıtılamaz.
 - Tek küçük dosya olmaz: Windows'un Windows programı için kendisinin yaptığı işleri orada Avalonia ve Skia
-  yapar ve program onları yanında taşır. GitHub'ın makinelerinde yayınlandığında Linux için üç dosyada 28,9 MB,
-  macOS için dört dosyada 30,9 MB tuttu.
-- macOS'te program ayrıca imzasız olur. macOS, kullanıcı izin verene kadar böyle bir indirmeyi açmaz.
+  yapar ve program onları yanında taşır. GitHub'ın makinelerinde yayınlandığında Linux için üç dosyada 28,9 MB
+  tuttu. macOS için disk görüntüsü 20,9 MB tuttu ve içinde iki tür Mac için tek uygulama var.
+- macOS uygulaması yalnız bir sürümde Developer ID sertifikasıyla imzalanır ve noter onayı alır. Başka yerde
+  (bir çatalda, bir çekme isteğinde, kendi Mac'inde) derlenirse imzası geçicidir ve başka bir Mac, sahibi elle
+  izin verene kadar onu açmaz.
+- macOS'te uygulamanın Dock'ta simgesi ve ekranın üstünde kendi menüsü yoktur. Her şeye menü çubuğundaki
+  simgesinden ulaşılır.
 
 Nerede ne durur: günlük, `account`, `owner-id` ve `language` dosyaları Linux'ta `~/.local/share/BudsSwitch`,
 macOS'te `~/Library/Application Support/BudsSwitch` klasöründedir. "Oturum açılınca başlat" seçeneği
@@ -252,7 +291,8 @@ macOS'te `~/Library/Application Support/BudsSwitch` klasöründedir. "Oturum aç
 ```sh
 dotnet run --project portable -c Debug -- --selftest
 BUDSSWITCH_CHECK_DATA=/tmp/budsswitch-check dotnet run --project portable -c Debug -- --hostcheck /tmp/budsswitch-pictures
-dotnet publish portable -c Release -r linux-x64 -o publish      # ya da osx-arm64
+dotnet publish portable -c Release -r linux-x64 -o publish      # ya da osx-arm64, osx-x64
+bash portable/packaging/make-mac.sh publish publish-x64 1.2.0 mac    # Mac'te: uygulama ve disk görüntüsü
 ```
 
 `--hostcheck` gerçek pencereleri bellekte açar, bir kullanıcının yapacağı gibi kullanır ve gösterdiklerini resim
@@ -289,8 +329,8 @@ Bu iki kip yalnız Debug derlemesinde vardır. Yayınlanan programda (`publish\B
 
 `main` dalına yapılan her gönderimde GitHub öz sınamayı koşar, programı derler ve bir kez başlatır
 ([ci.yml](.github/workflows/ci.yml)). Bunlar geçerse ve `BudsSwitch.csproj` içindeki `<Version>` henüz
-yayınlanmamış bir sürümü gösteriyorsa aynı koşu sürümü çalıştırılabilir dosyayla birlikte yayınlar. Yani yeni
-sürüm çıkarmak o tek sayıyı değiştirmektir.
+yayınlanmamış bir sürümü gösteriyorsa aynı koşu sürümü yayınlar: Windows programı, Linux sınamaları geçtiyse
+Linux paketleri ve `SHA256SUMS.txt`. Sürümün metni [CHANGELOG.md](CHANGELOG.md) dosyasında o sürümün bölümüdür.
 
 ## Nasıl çalışır
 
@@ -310,6 +350,10 @@ Kulaklığın işareti ne kadar sakladığı ve hesap değerini de taşıyan mes
 ses cihazını Windows'a bağlatmanın yolunu Microsoft
 [KSPROPERTY_ONESHOT_RECONNECT](https://learn.microsoft.com/windows-hardware/drivers/audio/ksproperty-oneshot-reconnect)
 adıyla belgeliyor.
+
+macOS'ta kanalı açan IOBluetooth çağrılarının sırası ve o çatının orada yanlış yaptığı iki şey, onurakbas'ın
+[BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac) çalışmasından geliyor. O, bu programın menü çubuğu
+uygulaması olarak yeniden yazılmış hali ve gerçek kulaklıkla çalıştı. Mac'in varsa bugün kullanılacak olan o.
 
 Samsung ve Galaxy Buds, Samsung Electronics'in markalarıdır. Bu proje Samsung ile bağlantılı değildir ve Samsung
 tarafından desteklenmez. Kulaklığınla, üreticisinin desteklemediği yollarla konuşur; kullanım riski sana aittir.
