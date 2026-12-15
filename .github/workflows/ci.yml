@@ -242,6 +242,13 @@ jobs:
           grep "Bluetooth: macOS, radio" "$RUNNER_TEMP/start.txt"
           RUN_UNDER="arch -x86_64" bash portable/checks/starts.sh "$program" "$version" | tee "$RUNNER_TEMP/start-intel.txt"
           grep "Bluetooth: macOS, radio" "$RUNNER_TEMP/start-intel.txt"
+          # Once more the way Finder starts it. Started from this shell, macOS answers the question about
+          # Bluetooth for the shell, which this machine allows everything. Started by "open" the app answers
+          # for itself, as on anyone's Mac the first time: whatever macOS says then, and even when nobody is
+          # there to answer, the app must say what it was told and keep running.
+          export WAIT_FOR="Bluetooth: macOS"
+          RUN_UNDER="open -n -W" bash portable/checks/starts.sh "$RUNNER_TEMP/BudsSwitch.app" "$version" "$RUNNER_TEMP/pictures/started-by-open.png" | tee "$RUNNER_TEMP/start-open.txt"
+          grep "Bluetooth: macOS" "$RUNNER_TEMP/start-open.txt"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

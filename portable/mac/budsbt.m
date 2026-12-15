@@ -163,12 +163,14 @@ int bs_start(bs_link_fn link, bs_radio_fn radio) {
     return decided;
 }
 
-/// The address of the radio; 0 when Bluetooth is off, missing or not allowed.
+/// Whether a radio is on and allowed, and its address; the address stays 0 when macOS does not tell it,
+/// which is no reason to call the radio missing.
 int bs_radio(uint64_t *address) {
     __block uint64_t value = 0;
     __block int present = 0;
     on_main(^{
         if (!gReady || !gPowered) return;
+        present = 1;
         NSString *text = [[IOBluetoothHostController defaultController] addressAsString];
         uint64_t digits = 0;
         int count = 0;
@@ -179,9 +181,7 @@ int bs_radio(uint64_t *address) {
             digits = (digits << 4) | (uint64_t)digit;
             count++;
         }
-        if (count != 12) return;
-        value = digits;
-        present = 1;
+        if (count == 12) value = digits;
     });
     *address = value;
     return present;
@@ -210,6 +210,7 @@ int bs_paired(bs_device *devices, int capacity) {
 }
 
 /// Asks macOS to connect a paired device, as its own Bluetooth menu does. 1 when the request went out.
+/// Unlike the opening of a channel, this call was not taken from a program that has run it on earbuds.
 int bs_connect(uint64_t address) {
     __block int asked = 0;
     on_main(^{
@@ -415,6 +416,16 @@ int bs_connect(uint64_t address) {
 
 @end
 
+/// Closes a channel that did not open and keeps the object for two more minutes. IOBluetooth may still
+/// hold it as the target of the services query, and nothing says that it holds it strongly: an answer
+/// that comes late must find the object, not freed memory.
+static void give_up(BSChannel *channel) {
+    [channel shut];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 120 * (int64_t)NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        (void)channel;
+    });
+}
+
 /// Opens the serial channel of a service (16 bytes, as the UUID is written) on a device; waits for it.
 /// NULL when it did not open: error says why as an errno value, status holds what IOBluetooth returned.
 void *bs_open(uint64_t address, const uint8_t *service, int timeout_ms, int *error, int *status) {
@@ -429,13 +440,13 @@ void *bs_open(uint64_t address, const uint8_t *service, int timeout_ms, int *err
         [channel begin];
     });
     if (dispatch_semaphore_wait(channel.settled, dispatch_time(DISPATCH_TIME_NOW, timeout_ms * (int64_t)NSEC_PER_MSEC)) != 0) {
-        [channel shut];
+        give_up(channel);
         *error = ETIMEDOUT;
         return NULL;
     }
     *status = (int)channel.status;
     if (!channel.isOpen) {
-        [channel shut];
+        give_up(channel);
         *error = channel.error;
         return NULL;
     }

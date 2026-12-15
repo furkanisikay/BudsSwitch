@@ -81,7 +81,10 @@ internal sealed unsafe partial class MacBluetooth : IBluetooth
         get
         {
             ulong address;
-            return _started && bs_radio(&address) != 0 ? address : null;
+            if (!_started || bs_radio(&address) == 0) return null;
+            // The earbuds name each connected device by the end of its address; without ours their reports about this Mac go unread.
+            if (address == 0) Log.Write("ERROR: Bluetooth: macOS did not tell this Mac's address");
+            return address;
         }
     }
 
