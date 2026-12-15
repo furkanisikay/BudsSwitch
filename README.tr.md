@@ -162,7 +162,8 @@ saniye dinletir. Yakındaki herkesin AirPods'u bu yayını yapar. Uygulama her y
 modeline ve sinyal gücüne bakar, seninki saydığının pil düzeylerini bir sonraki yayına kadar tutar ve düzeyler
 değiştiğinde günlüğe yazar. Yayının şifreli kısmını okumaz. Başka bir çiftten hiçbir şey saklamaz ve günlüğe
 yazmaz. "AirPods takılınca bağla" seçeneğinin açık olup olmadığı günlüğün yanındaki üçüncü küçük dosyada,
-`pods-auto` içinde durur.
+`pods-auto` içinde durur. Bu seçenek açıkken uygulama, bir medya oturumu çalmaya başladığında ya da durduğunda
+Windows'tan haber alır. Bir şeyin çaldığını öğrenir, ne çaldığını öğrenmez.
 
 ## Kod imzalama politikası (Code signing policy)
 
@@ -245,15 +246,21 @@ Bunun sonuçları:
   bilgisayar Windows'tan bağlanmasını ister ve bunun üç yolu vardır:
   - **Kart.** AirPods'un bilgisayarın yakınında kutusundan çıktığında ya da kulağa takıldığında, hiçbir şeye
     bağlı olmadığını söylüyorsa, Bağlan düğmeli bir kart çıkar.
-  - **Kendiliğinden, sen açarsan.** Panodaki "AirPods takılınca bağla" açıkken, bilgisayarın hemen yanında
-    kulağa takılan ve hiçbir şeye bağlı olmadığını söyleyen AirPods kart çıkmadan bağlanır. Sen açana kadar
-    kapalıdır.
+  - **Kendiliğinden, sen açarsan.** Panodaki "AirPods takılınca bağla" sen açana kadar kapalıdır. Açıkken:
+    - Bilgisayarın hemen yanında kulağa takılan ve hiçbir şeye bağlı olmadığını söyleyen AirPods kart
+      çıkmadan bağlanır.
+    - Bu bilgisayar medya çalarken, yakında kulakta olan ve başka yerde kullanılmayan AirPods istenir: medya
+      başladığında, bir de telefon onu kısa süreliğine aldığında, en çok üç kez. "Medya", tarayıcıların ve
+      oynatıcıların Windows'un medya denetimlerine bildirdiği şeydir. Bildirim sesi medya sayılmaz.
   - **Panodaki "Kulaklığı bu bilgisayara al"**, istediğin an.
 
-  Bir şeye bağlı olduğunu söyleyen AirPods'a, ses çalsın çalmasın, dokunulmaz: telefonda kullanılıyor olabilir.
-  Bilgisayardan az önce ayrılmış AirPods, kutusuna konup çıkarılana ya da bir süre sessiz kalana kadar geri
-  istenmez. Şunlar denenmedi: iPhone'a bağlı AirPods istenince geliyor mu, iPhone onu geri alıyor mu, ve Apple
-  dışı bir cihaz ona bağlıyken "hiçbir şeye bağlı değilim" mi diyor.
+  Başka cihazda müzik çaldığını ya da aramada olduğunu söyleyen AirPods hiçbir zaman istenmez. Bu bilgisayarda
+  medya çalmıyorken, bir şeye bağlı olan AirPods'a dokunulmaz. Bilgisayardan az önce ayrılmış AirPods da
+  kutusuna konup çıkarılana ya da bir süre sessiz kalana kadar geri istenmez. Bu sıra Apple'ın kendi
+  cihazlarının uyduğu sıradır: arama medyadan, medya arka plan sesinden önce gelir.
+  [NTPods](https://github.com/arctumn/ntpods) bunu gerçek AirPods üzerinde çıkardı ve iPhone'un bir bildirim
+  için bile kulaklığı geri aldığını yazıyor. Burada bunların hiçbiri gerçek cihazla denenmedi: iPhone'daki
+  AirPods istenince geliyor mu, ve Apple'ın olmayan bir bilgisayar ona bağlıyken bağlantısı için ne diyor.
 - AirPods Max ve Beats bir çift AirPods olarak çizilir, tek pil düzeyi iki tarafta da gösterilir.
 
 AirPods'un varsa dene ve bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç: model, panonun

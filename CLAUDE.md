@@ -49,6 +49,8 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
   a channel (`Session.Model`) and fills the same `BudsStatus` from what is heard, marked `Settings.Heard`.
   While the headset is away the watcher listens all the time and offers it on the Connect card, or asks it over
   by itself when `BudsWatcher.PodsAuto` is on; only a headset that says it is connected to nothing is touched.
+  With that switch on, `PcMedia` (Windows' media controls, events only) says when this PC plays, and a pair
+  that is worn nearby and not in use elsewhere is asked over (`BringForMedia`).
   `portable/FakePods.cs` plays a pair and the air around it for `--hostcheck <folder> pods`.
   Nothing is sent to them, and their settings channel (L2CAP) cannot be opened from a Windows program. None of
   it has met real AirPods: keep "AirPods" in `docs/PROTOCOL.md` and the README's section honest about that,

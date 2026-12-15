@@ -51,6 +51,11 @@ internal sealed unsafe class BudsWatcher
     private const long PODS_STALE_MS = 600_000;
     // What a headset said this long before it connected still counts as its levels at the start.
     private const long PODS_CARRY_MS = 30_000;
+    // For this PC's media a headset is asked over when it was heard this recently, at most this often, and
+    // not in the first seconds after it left: a phone that took it to play needs that long to say so.
+    // NTPods, which runs on real AirPods, asks eight times in 39 seconds and found a phone's chime to take them.
+    private const long PODS_RECENT_MS = 15_000, PODS_LEFT_MS = 5000;
+    private const int PODS_MEDIA_ASKS = 3;
     // On 12-11 the link came up within 5 seconds of each of 8 requests, and the channel opened about 2 seconds later.
     private const uint TAKE_TIMEOUT_MS = 15_000;
     // On 12-10 each of 32 answers came within the second after its message, the second copy of one within two.
@@ -151,6 +156,10 @@ internal sealed unsafe class BudsWatcher
     private readonly Nearby _podsOut = new(0), _podsWorn = new(0);
     /// <summary>The pair the card that is up offers.</summary>
     private string? _offered;
+    private readonly PcMedia _media;
+    /// <summary>How often the Apple headset was asked over for this PC's media since that began to play or the headset was last put away.</summary>
+    private int _mediaAsks;
+    private long _podsLeftAt = -PODS_LEFT_MS;
     private readonly Dictionary<ulong, string> _candidates = [];
     /// <summary>The candidates that are Apple headsets, with their product numbers.</summary>
     private Dictionary<ulong, ushort> _apple = [];
@@ -185,6 +194,7 @@ internal sealed unsafe class BudsWatcher
         _window = window;
         _nearby = new Nearby(window);
         _pods = new PodsEar(window);
+        _media = new PcMedia(window);
     }
 
     public void Start()
@@ -307,6 +317,8 @@ internal sealed unsafe class BudsWatcher
                 _podsWorn.Listen(0, afterDisconnect: true);
             }
             _pods.Listen(model, away: true);
+            // What this PC plays matters only for asking the headset over by itself.
+            if (PodsAuto) _media.Start();
         }
         // A session with an Apple headset listens in stretches of its own.
         else if (_session is not { Model: not 0 }) _pods.Stop();
@@ -358,6 +370,8 @@ internal sealed unsafe class BudsWatcher
         bool free = (said & PodsEar.FREE) != 0, inEar = (said & PodsEar.IN_EAR) != 0;
         bool worn = _podsWorn.IsNews(free && inEar && (said & PodsEar.NEAR) != 0, now);
         bool appeared = _podsOut.IsNews(free && (inEar || (said & PodsEar.LID_OPEN) != 0), now);
+        // Out of the ears ends the asking for this PC's media; back in, it may be asked anew.
+        if (!inEar) _mediaAsks = 0;
         if (Take is not (TakeState.Ready or TakeState.NoAnswer)) return;
         string name = _candidates[address];
         if (worn && PodsAuto)
@@ -365,11 +379,45 @@ internal sealed unsafe class BudsWatcher
             Log.Write($"{name}: put into an ear near this PC and connected to nothing; asking it over");
             TakeHere(name);
         }
+        else if (BringForMedia("this PC is playing")) { }
         else if (appeared)
         {
             Log.Write($"{Log.DIAGNOSTIC}{name}: heard nearby, connected to nothing");
             Offer(new BudsStatus(name, null, null, null) { Model = model });
         }
+    }
+
+    /// <summary>Begins to watch what this PC plays; called when <see cref="PodsAuto"/> is turned on.</summary>
+    public void WatchMedia() => _media.Start();
+
+    /// <summary>Handles <see cref="PcMedia.MSG_PLAYING"/>: media began to play on this PC, or the last of it stopped.</summary>
+    public void OnPcMedia(bool playing)
+    {
+        if (!playing) return;
+        _mediaAsks = 0;
+        BringForMedia("this PC started to play");
+    }
+
+    /// <summary>
+    /// The rule for media, after the order Apple's own devices keep and NTPods found on real AirPods: a
+    /// call comes before media someone started, and that before a sound in the background. While this PC
+    /// plays media, a paired Apple headset that is worn close by and says it is connected to nothing, or
+    /// to a device that plays nothing, is asked over. One that says it plays or is in a call is left alone.
+    /// </summary>
+    /// <returns>Whether it was asked.</returns>
+    private bool BringForMedia(string why)
+    {
+        if (!PodsAuto || !_media.Playing || _session is not null || _pendingAddress != 0 || ApplePair() is not var (address, _)) return false;
+        if (Take is not (TakeState.Ready or TakeState.NoAnswer) || _mediaAsks >= PODS_MEDIA_ASKS) return false;
+        long now = Environment.TickCount64;
+        nint said = _pods.LastSaid(now, PODS_RECENT_MS);
+        bool worn = (said & PodsEar.IN_EAR) != 0 && (said & PodsEar.NEAR) != 0, unused = (said & (PodsEar.FREE | PodsEar.IDLE)) != 0;
+        if (!worn || !unused || now - _podsLeftAt < PODS_LEFT_MS) return false;
+        _mediaAsks++;
+        string name = _candidates[address];
+        Log.Write($"{name}: worn near this PC and not in use; asking it over because {why} ({_mediaAsks} of {PODS_MEDIA_ASKS})");
+        TakeHere(name);
+        return true;
     }
 
     /// <summary>
@@ -632,7 +680,11 @@ internal sealed unsafe class BudsWatcher
         // Wake the channel thread now instead of waiting for its read to notice.
         if (_session is { } session && session.Address == address)
         {
-            if (session.Model != 0) EndPods();
+            if (session.Model != 0)
+            {
+                _podsLeftAt = Environment.TickCount64;
+                EndPods();
+            }
             else CloseSocket(session);
         }
         ListenWhileAway(afterDisconnect: true);
@@ -660,6 +712,7 @@ internal sealed unsafe class BudsWatcher
             // A request for it is answered, and the next one need not wait for that request's time to run out.
             KillTimer(_window, TAKE_TIMER);
             _take = TakeState.Ready;
+            _mediaAsks = 0;
             Log.Write($"{session.Name}: connected, an Apple headset (product {model:X4}); listening for what it broadcasts");
             // What it said a moment ago, while it was away, is shown until it is heard again.
             long now = Environment.TickCount64;

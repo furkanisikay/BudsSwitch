@@ -164,7 +164,8 @@ for Galaxy Buds; while it is connected, for up to twenty seconds every two minut
 Everyone's AirPods nearby make that broadcast. The app looks at the model and the signal
 strength of each, keeps the levels of the one it believes to be yours until the next one, logs those levels
 when they change, and does not read the encrypted part. Nothing of another pair is kept or logged. Whether
-"Connect AirPods when worn" is on is kept in a third small file next to the log, `pods-auto`.
+"Connect AirPods when worn" is on is kept in a third small file next to the log, `pods-auto`. While it is on,
+the app has Windows tell it when a media session starts or stops playing; it learns that one plays, not what.
 
 ## Code signing policy
 
@@ -246,15 +247,22 @@ It sends them nothing. The numbers come from the short broadcast AirPods make fo
   Windows to connect them, in three ways:
   - **A card.** When your AirPods come out of their case or go into an ear near the PC, and say they are
     connected to nothing, a card offers them with a Connect button.
-  - **By themselves, if you turn it on.** With "Connect AirPods when worn" on in the panel, AirPods that go
-    into an ear close to the PC and say they are connected to nothing are connected without the card. It is
-    off until you turn it on.
+  - **By themselves, if you turn it on.** "Connect AirPods when worn" in the panel is off until you turn it
+    on. With it on:
+    - AirPods that go into an ear close to the PC and say they are connected to nothing are connected
+      without the card.
+    - While this PC plays media, AirPods that are worn close by and are not in use elsewhere are asked over:
+      when the media starts, and again when a phone took them for a moment, up to three times. "Media" is
+      what browsers and players report to Windows' media controls; a notification's sound is not.
   - **"Bring earbuds to this PC"** in the panel, at any time.
 
-  AirPods that say they are connected to something are left alone, playing or not: they may be in use on a
-  phone. AirPods that have just left the PC are not asked back until they were put away or silent for a while.
-  Whether AirPods that are connected to an iPhone come over when asked, whether the iPhone takes them back,
-  and whether "connected to nothing" is what they say while a non-Apple device has them, was not tried.
+  AirPods that say they play or are in a call on another device are never asked. Without media on this PC,
+  AirPods that are connected to anything are left alone, and AirPods that have just left the PC are not asked
+  back until they were put away or silent for a while. This follows the order Apple's own devices keep (a
+  call before media, media before a background sound) as [NTPods](https://github.com/arctumn/ntpods) worked it
+  out on real AirPods; that program reports that an iPhone takes AirPods back even for a notification.
+  Here none of it met a device: whether AirPods that an iPhone has come over when asked, and what they say
+  about their connection while a computer that is not Apple's has them, was not tried.
 - AirPods Max and Beats are drawn as a pair of AirPods, with their one level shown twice.
 
 If you have AirPods, please try it and open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) with

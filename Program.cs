@@ -202,6 +202,10 @@ internal static unsafe partial class Program
                 _watcher!.OnPodsHeard(wParam);
                 return 0;
 
+            case PcMedia.MSG_PLAYING:
+                _watcher!.OnPcMedia(wParam != 0);
+                return 0;
+
             case WM_TIMER:
                 _watcher!.OnTimer((nuint)wParam);
                 return 0;
@@ -445,6 +449,7 @@ internal static unsafe partial class Program
                 break;
             case PanelAction.PodsAuto:
                 BudsWatcher.PodsAuto = !BudsWatcher.PodsAuto;
+                if (BudsWatcher.PodsAuto) _watcher.WatchMedia();
                 Log.Write($"asking AirPods over when they are worn: {(BudsWatcher.PodsAuto ? "on" : "off")}");
                 break;
             case PanelAction.Language:

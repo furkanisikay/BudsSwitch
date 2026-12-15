@@ -2,6 +2,7 @@ using System.Globalization;
 #if WINDOWS
 using Microsoft.Win32;
 using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Media.Control;
 using Windows.Storage.Streams;
 #endif
 using static BudsSwitch.Native;
@@ -92,8 +93,12 @@ internal sealed class PodsEar
     /// </summary>
     public const uint MSG_HEARD = WM_APP + 6;
     public const nint FIRST = 0, ENDED = 1;
-    /// <summary>What a headset that is away says, as bits of wParam: an earbud is in an ear, the lid is open, it is connected to nothing, it is close.</summary>
-    public const nint AWAY = 0x100, IN_EAR = 1, LID_OPEN = 2, FREE = 4, NEAR = 8;
+    /// <summary>
+    /// What a headset that is away says, as bits of wParam: an earbud is in an ear, the lid is open, it is
+    /// connected to nothing, it is close, it is connected to a device that plays nothing.
+    /// </summary>
+    public const nint AWAY = 0x100, IN_EAR = 1, LID_OPEN = 2, FREE = 4, NEAR = 8, IDLE = 16;
+    private const byte CONNECTION_IDLE = 4;
     // Not measured with AirPods: the signal Galaxy Buds had on the same desk, see Nearby.
     private const short MIN_SIGNAL_DBM = -80;
     // Close enough to connect without asking. Not measured: Galaxy Buds on the desk came in at -40 to -74 dBm.
@@ -114,6 +119,7 @@ internal sealed class PodsEar
     private nint _said = -1;
     private long _saidAt;
     private (AirPodsAdvert Advert, long At)? _last;
+    private nint _lastSaid;
 #if WINDOWS
     private bool _failed;
     private BluetoothLEAdvertisementWatcher? _watcher;
@@ -140,12 +146,19 @@ internal sealed class PodsEar
 
     /// <summary>What a headset that is away says, as the bits of <see cref="AWAY"/>.</summary>
     internal static nint Said(AirPodsAdvert advert, int signal) => AWAY | (advert.InEarLeft || advert.InEarRight ? IN_EAR : 0)
-        | (advert.LidOpen == true ? LID_OPEN : 0) | (advert.Connection == 0 ? FREE : 0) | (signal >= NEAR_SIGNAL_DBM ? NEAR : 0);
+        | (advert.LidOpen == true ? LID_OPEN : 0) | (advert.Connection == 0 ? FREE : 0) | (signal >= NEAR_SIGNAL_DBM ? NEAR : 0)
+        | (advert.Connection == CONNECTION_IDLE ? IDLE : 0);
 
     /// <summary>What was last heard of the headset while it was away, when that is no older than a time.</summary>
     public AirPodsAdvert? Last(long now, long longestMs)
     {
         lock (_gate) return _last is var (advert, at) && now - at <= longestMs ? advert : null;
+    }
+
+    /// <summary>The bits of what the headset last said while away, when that is no older than a time; 0 when nothing was.</summary>
+    public nint LastSaid(long now, long longestMs)
+    {
+        lock (_gate) return _last is var (_, at) && now - at <= longestMs ? _lastSaid : 0;
     }
 
     // On a thread of Windows' own, or of a check.
@@ -160,7 +173,7 @@ internal sealed class PodsEar
         nint said = Said(advert, signal);
         lock (_gate)
         {
-            _last = (advert, now);
+            (_last, _lastSaid) = ((advert, now), said);
             if (said == _said && now - _saidAt < REPEAT_MS) return;
             (_said, _saidAt) = (said, now);
         }
@@ -335,6 +348,103 @@ internal sealed class PodsEar
     {
         Log.Write($"listening for the headset's advertisement ended: {e.Error}");
         PostMessageW(_window, MSG_HEARD, ENDED, 0);
+    }
+#endif
+}
+
+/// <summary>
+/// Knows whether this computer plays media, from Windows' media controls: what browsers and players
+/// report there, the same that the volume flyout shows. It is told and does not ask: Windows raises an
+/// event when a session appears, goes or changes its state. A notification's sound is not media, which
+/// is the point: other programs' earbuds were pulled off a phone by one.
+/// </summary>
+// ponytail: sound that is not reported to the media controls (games, calls) is not noticed. Core Audio's
+// session events when someone needs that.
+internal sealed class PcMedia(nint window)
+{
+    /// <summary>Posted to the window when media starts to play on this computer (wParam 1) and when the last of it stops (wParam 0).</summary>
+    public const uint MSG_PLAYING = WM_APP + 7;
+
+#if WINDOWS
+    private readonly Lock _gate = new();
+    private readonly List<GlobalSystemMediaTransportControlsSession> _sessions = [];
+    private GlobalSystemMediaTransportControlsSessionManager? _manager;
+    private bool _started;
+    private int _playing;
+
+    public bool Playing => Volatile.Read(ref _playing) == 1;
+#elif DEBUG
+    /// <summary>What a check of the Linux and macOS program says is playing, in place of a system's answer.</summary>
+    internal static bool CheckPlaying;
+
+    public bool Playing => CheckPlaying;
+#else
+    // ponytail: nothing tells the Linux and macOS program what plays; MPRIS on Linux when it listens for AirPods at all.
+    public bool Playing => false;
+#endif
+
+    /// <summary>Begins to watch; does nothing when it already does. Windows may take a moment to answer, and nothing waits for it.</summary>
+    public void Start()
+    {
+#if WINDOWS
+        if (_started) return;
+        _started = true;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                GlobalSystemMediaTransportControlsSessionManager manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+                lock (_gate) _manager = manager;
+                manager.SessionsChanged += (_, _) => Look();
+                Look();
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"could not watch this PC's media: {ex.Message}");
+            }
+        });
+#else
+        _ = window;
+#endif
+    }
+
+#if WINDOWS
+    // On a thread of Windows' own; an exception here would end the process.
+    private void Look()
+    {
+        try
+        {
+            lock (_gate)
+            {
+                foreach (GlobalSystemMediaTransportControlsSession old in _sessions) old.PlaybackInfoChanged -= OnChanged;
+                _sessions.Clear();
+                foreach (GlobalSystemMediaTransportControlsSession session in _manager!.GetSessions())
+                {
+                    session.PlaybackInfoChanged += OnChanged;
+                    _sessions.Add(session);
+                }
+            }
+            Tell();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"ERROR (media sessions): {ex.Message}");
+        }
+    }
+
+    private void OnChanged(GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs e)
+    {
+        try { Tell(); }
+        catch (Exception ex) { Log.Write($"ERROR (media state): {ex.Message}"); }
+    }
+
+    private void Tell()
+    {
+        bool playing;
+        lock (_gate)
+            playing = _sessions.Exists(session => session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+        if (Interlocked.Exchange(ref _playing, playing ? 1 : 0) != (playing ? 1 : 0))
+            PostMessageW(window, MSG_PLAYING, playing ? 1 : 0, 0);
     }
 #endif
 }

@@ -115,6 +115,9 @@ internal static class SelfTest
             PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 00")!.Value, -50) == (PodsEar.AWAY | PodsEar.IN_EAR | PodsEar.FREE | PodsEar.NEAR));
         Check("Said_PlayingOnAnotherDeviceOrIdleThere_IsNotFree",
             (PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 05")!.Value, -50) & PodsEar.FREE) == 0 && (PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 04")!.Value, -50) & PodsEar.FREE) == 0);
+        Check("Said_IdleOnAnotherDevice_SaysSoAndNothingForAnUnknownState",
+            (PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 04")!.Value, -50) & PodsEar.IDLE) != 0
+            && (PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 09")!.Value, -50) & (PodsEar.IDLE | PodsEar.FREE)) == 0);
         Check("Said_InTheOpenCaseFarAway_SaysLidOpenOnly",
             PodsEar.Said(Pods("07 19 01 0E 20 15 87 F6 51 00 00")!.Value, -75) == (PodsEar.AWAY | PodsEar.LID_OPEN | PodsEar.FREE)
             && PodsEar.Said(Pods("07 19 01 0E 20 15 87 F6 59 00 00")!.Value, -75) == (PodsEar.AWAY | PodsEar.FREE));

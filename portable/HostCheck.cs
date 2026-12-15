@@ -369,10 +369,55 @@ internal static unsafe partial class Program
             air.Say(FakePods.CASED);
             air.Say(FakePods.WORN);
             Check("Watcher_AirPodsWornNearWithTheSwitchOn_AreAskedOver", Until(() => _watcher.Status is not null) && air.ConnectsAsked == 2 && Cards() == 2);
-            Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
-            BudsWatcher.PodsAuto = false;
             air.Drop();
             Check("Watcher_AirPodsGoneAgain_ShowsNone", Until(() => _watcher.Status is null));
+
+            // This PC's media. Idle on a phone and nothing plays here: they are the phone's.
+            air.Say(FakePods.CASED);
+            air.Say(FakePods.WORN_IDLE);
+            Settle();
+            Check("Watcher_AirPodsIdleElsewhereAndNothingPlaysHere_AreLeftAlone", air.ConnectsAsked == 2);
+            // What real AirPods do by themselves, several times a second: they go on saying how they are.
+            // Two words in turn, because the same word again is passed on only every few seconds.
+            bool BackWhileTheySay(byte[] word) => Until(() =>
+            {
+                if (_watcher!.Status is null && _watcher.Take != TakeState.Asking)
+                {
+                    air.Say(FakePods.WORN_BUSY);
+                    air.Say(word);
+                }
+                return _watcher.Status is not null;
+            });
+
+            // Media starts here: worn, close, idle on the phone. They left this PC seconds ago, so not at
+            // once; when those seconds are over, they are asked over.
+            PcMedia.CheckPlaying = true;
+            _watcher.OnPcMedia(true);
+            Check("Watcher_MediaStartsRightAfterAirPodsLeft_DoesNotAskYet", air.ConnectsAsked == 2);
+            Check("Watcher_MediaPlaysHereWhileAirPodsIdleElsewhere_AsksThemOver", BackWhileTheySay(FakePods.WORN_IDLE) && air.ConnectsAsked == 3);
+            // A phone takes them while this PC still plays. While they say they play there, nothing is asked;
+            // once they say they are idle, and the first seconds after the loss are over, they are asked back.
+            air.Drop();
+            Check("Watcher_AirPodsTakenWhileThisPcPlays_ShowsNone", Until(() => _watcher.Status is null));
+            air.Say(FakePods.WORN_BUSY);
+            Settle();
+            air.Say(FakePods.WORN_IDLE);
+            Settle();
+            Check("Watcher_AirPodsBusyElsewhereOrJustTaken_AreNotAskedBack", air.ConnectsAsked == 3);
+            Check("Watcher_AirPodsIdleElsewhereWhileThisPcPlays_AreAskedBack", BackWhileTheySay(FakePods.WORN_IDLE) && air.ConnectsAsked == 4);
+            // The media stops: a phone that takes them keeps them.
+            PcMedia.CheckPlaying = false;
+            _watcher.OnPcMedia(false);
+            air.Drop();
+            Check("Watcher_AirPodsGoneAThirdTime_ShowsNone", Until(() => _watcher.Status is null));
+            for (int i = 0; i < 12; i++)
+            {
+                air.Say(i % 2 == 0 ? FakePods.WORN_BUSY : FakePods.WORN_IDLE);
+                Settle();
+            }
+            Check("Watcher_AirPodsTakenWhileNothingPlaysHere_AreNotAskedBack", air.ConnectsAsked == 4);
+            Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
+            BudsWatcher.PodsAuto = false;
             _watcher.Stop();
         }
 

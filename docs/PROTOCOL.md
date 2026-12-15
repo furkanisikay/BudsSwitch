@@ -328,13 +328,24 @@ four things: an earbud is in an ear, the lid is open, offset 10 is 0, the signal
 the case or in an ear with offset 10 at 0, the pair is offered once on the Connect card. With "Connect
 AirPods when worn" on, a pair in an ear at -65 dBm or louder with offset 10 at 0 is asked over without the
 card, through the same request to Windows' audio drivers as for Galaxy Buds
-([AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) connects AirPods with that request). Every
-other value of offset 10 counts as busy, 4 (idle on another device) included. A pair that has just left the
+([AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) connects AirPods with that request). Without
+media on this PC every other value of offset 10 counts as busy, 4 (idle on another device) included. A pair that has just left the
 PC is neither offered nor asked until it was silent for 20 seconds or stopped being out and free, the rule
 [CAPod](https://github.com/d4rken-org/capod/pull/789) came to after pairs were pulled back from another
 device within seconds. The request goes to the user's own paired headset whatever was heard, so a stranger's
 frame can at worst bring the user's own pair over. What the last frame before the connection said is shown
 until the pair is heard again: other programs report that connected AirPods are often not heard at all.
+
+**This PC's media.** With the same switch on, the app has Windows' media controls tell it when a session
+starts or stops playing (`GlobalSystemMediaTransportControlsSessionManager`; a native build that is not
+packaged got the manager and an empty list of sessions here on 12-15, and no event was seen because nothing
+played). While one plays, a pair that was heard in the last 15 seconds, in an ear at -65 dBm or louder, with
+offset 10 at 0 or 4, is asked over: when the media starts and on every later frame, at most three times
+until the media starts anew, the pair is put away or it connects, and not in the first 5 seconds after it
+left this PC. That is the order [NTPods](https://github.com/arctumn/ntpods) keeps on real AirPods through its
+driver: a call before media someone started, media before a sound in the background; it found that a phone's
+notification takes the pair anyway and asks it back only while its own host plays. Here the pair's own word
+at offset 10 stands for the phone's side of that order, which NTPods does not read.
 
 None of this met a device. In particular nobody here saw what offset 10 says while a computer that is not
 Apple's has the pair (one report says it looks like "not connected", which would make a pair in use on a

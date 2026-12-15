@@ -28,7 +28,9 @@ internal sealed class FakePods : IBluetooth
     /// The first three say they are connected to nothing.
     /// </summary>
     public static readonly byte[] OPENED = Frame("0719010E201587F6510000"), CASED = Frame("0719010E201587F6590000"),
-        WORN = Frame("0719010E200B878F030000"), WORN_BUSY = Frame("0719010E200B878F030005");
+        WORN = Frame("0719010E200B878F030000"), WORN_BUSY = Frame("0719010E200B878F030005"),
+        // In the ears and connected to a device that plays nothing.
+        WORN_IDLE = Frame("0719010E200B878F030004");
 
     private readonly Lock _gate = new();
     private Action<ulong, bool>? _linkChanged;
