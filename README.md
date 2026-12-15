@@ -243,8 +243,10 @@ It sends them nothing. The numbers come from the short broadcast AirPods make fo
   to drivers only. The programs that offer them on Windows install a driver that needs Windows' test mode;
   BudsSwitch does not. Switch modes on the earbuds themselves.
 - **Connecting is the PC's doing, not the earbuds'.** Galaxy Buds move to the PC by themselves once they hold
-  the auto switch flag. AirPods do that only between Apple devices, through an Apple account. Here the PC asks
-  Windows to connect them, in three ways:
+  the auto switch flag. AirPods move by themselves between devices that speak their own protocol to them, on
+  the channel Windows gives to drivers only. It takes no Apple account:
+  [LibrePods](https://github.com/librepods-org/librepods) joins in from a rooted Android phone that shows
+  Apple's maker number. A Windows program cannot, so here the PC asks Windows to connect them, in three ways:
   - **A card.** When your AirPods come out of their case or go into an ear near the PC, and say they are
     connected to nothing, a card offers them with a Connect button.
   - **By themselves, if you turn it on.** "Connect AirPods when worn" in the panel is off until you turn it

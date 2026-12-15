@@ -242,8 +242,11 @@ Bunun sonuçları:
   kanalından alır. Windows'ta bunları sunan programlar, Windows'un test kipini isteyen bir sürücü kurar.
   BudsSwitch sürücü kurmaz. Modu kulaklığın sapından değiştirirsin.
 - **Bağlantıyı kulaklık kurmaz, bilgisayar ister.** Galaxy Buds otomatik geçiş işaretini aldıktan sonra
-  bilgisayara kendisi geçer. AirPods bunu yalnız Apple cihazları arasında, Apple hesabı üzerinden yapar. Burada
-  bilgisayar Windows'tan bağlanmasını ister ve bunun üç yolu vardır:
+  bilgisayara kendisi geçer. AirPods, kendi protokolüyle konuşan cihazlar arasında kendiliğinden geçer ve bu
+  konuşma Windows'un yalnız sürücülere açtığı kanaldan yapılır. Apple hesabı gerekmez:
+  [LibrePods](https://github.com/librepods-org/librepods), Apple'ın üretici numarasını gösteren root'lu bir
+  Android telefondan buna katılıyor. Bir Windows programı katılamaz. Bu yüzden burada bilgisayar Windows'tan
+  bağlanmasını ister ve bunun üç yolu vardır:
   - **Kart.** AirPods'un bilgisayarın yakınında kutusundan çıktığında ya da kulağa takıldığında, hiçbir şeye
     bağlı olmadığını söylüyorsa, Bağlan düğmeli bir kart çıkar.
   - **Kendiliğinden, sen açarsan.** Panodaki "AirPods takılınca bağla" sen açana kadar kapalıdır. Açıkken:

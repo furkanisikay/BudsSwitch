@@ -364,7 +364,10 @@ They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing fo
 - Anything about AirPods: whether Windows files them under Apple's maker number, whether a connected pair
   broadcasts at all and how often, how long the listening takes to hear one, what it costs sound and Wi-Fi on
   a shared radio, whether a request brings over a pair that an iPhone has, whether the iPhone takes it back,
-  what a pair says at offset 10 in each of those states, and every number in the section above.
+  what a pair says at offset 10 in each of those states, whether Windows moves the sound that plays to the
+  pair once it is connected (if it does not, the pair was taken off a phone for nothing), whether Windows'
+  media controls raise their events in this program (they were asked here while nothing played), and every
+  number in the section above.
 
 - Which of three devices the earbuds drop when a PC asks for them while the phone has the sound.
 - A request for earbuds that are off, in the closed case or out of range.

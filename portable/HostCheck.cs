@@ -405,17 +405,37 @@ internal static unsafe partial class Program
             Settle();
             Check("Watcher_AirPodsBusyElsewhereOrJustTaken_AreNotAskedBack", air.ConnectsAsked == 3);
             Check("Watcher_AirPodsIdleElsewhereWhileThisPcPlays_AreAskedBack", BackWhileTheySay(FakePods.WORN_IDLE) && air.ConnectsAsked == 4);
+            // The phone takes them again and again while the media plays on. A third time they are asked,
+            // and then no more: a phone and this PC must not go on pulling them from each other.
+            void TheySayForSevenSeconds()
+            {
+                for (int i = 0; i < 14; i++)
+                {
+                    air.Say(i % 2 == 0 ? FakePods.WORN_BUSY : FakePods.WORN_IDLE);
+                    Settle();
+                }
+            }
+            air.Drop();
+            Check("Watcher_AirPodsTakenASecondTime_AreAskedAThirdTime", Until(() => _watcher.Status is null) && BackWhileTheySay(FakePods.WORN_IDLE) && air.ConnectsAsked == 5);
+            air.Drop();
+            Check("Watcher_AirPodsGoneAThirdTime_ShowsNone", Until(() => _watcher.Status is null));
+            TheySayForSevenSeconds();
+            Check("Watcher_AirPodsTakenAThirdTime_AreLeftToThePhone", air.ConnectsAsked == 5 && _watcher.Status is null);
+            // A player that stops and plays on by itself is no new reason.
+            _watcher.OnPcMedia(false);
+            _watcher.OnPcMedia(true);
+            TheySayForSevenSeconds();
+            Check("Watcher_MediaThatStartsAgainAtOnce_DoesNotStartThePullingAgain", air.ConnectsAsked == 5);
+            // Taken out of the ears and put back: the wearer's own doing, and they are asked once more.
+            air.Say(FakePods.CASED);
+            Check("Watcher_AirPodsPutAwayAndWornAgainWhileThisPcPlays_AreAskedAgain", BackWhileTheySay(FakePods.WORN_IDLE) && air.ConnectsAsked == 6);
             // The media stops: a phone that takes them keeps them.
             PcMedia.CheckPlaying = false;
             _watcher.OnPcMedia(false);
             air.Drop();
-            Check("Watcher_AirPodsGoneAThirdTime_ShowsNone", Until(() => _watcher.Status is null));
-            for (int i = 0; i < 12; i++)
-            {
-                air.Say(i % 2 == 0 ? FakePods.WORN_BUSY : FakePods.WORN_IDLE);
-                Settle();
-            }
-            Check("Watcher_AirPodsTakenWhileNothingPlaysHere_AreNotAskedBack", air.ConnectsAsked == 4);
+            Check("Watcher_AirPodsGoneAFourthTime_ShowsNone", Until(() => _watcher.Status is null));
+            TheySayForSevenSeconds();
+            Check("Watcher_AirPodsTakenWhileNothingPlaysHere_AreNotAskedBack", air.ConnectsAsked == 6);
             Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
             BudsWatcher.PodsAuto = false;
             _watcher.Stop();

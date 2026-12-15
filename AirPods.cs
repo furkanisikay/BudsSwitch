@@ -394,8 +394,13 @@ internal sealed class PcMedia(nint window)
             try
             {
                 GlobalSystemMediaTransportControlsSessionManager manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-                lock (_gate) _manager = manager;
-                manager.SessionsChanged += (_, _) => Look();
+                lock (_gate)
+                {
+                    // Stopped while Windows was answering.
+                    if (!_started) return;
+                    _manager = manager;
+                }
+                manager.SessionsChanged += OnSessionsChanged;
                 Look();
             }
             catch (Exception ex)
@@ -408,7 +413,26 @@ internal sealed class PcMedia(nint window)
 #endif
     }
 
+    /// <summary>Ends the watching: Windows is no longer asked to tell, and nothing counts as playing.</summary>
+    public void Stop()
+    {
 #if WINDOWS
+        lock (_gate)
+        {
+            if (!_started) return;
+            _started = false;
+            foreach (GlobalSystemMediaTransportControlsSession session in _sessions) session.PlaybackInfoChanged -= OnChanged;
+            _sessions.Clear();
+            if (_manager is { } manager) manager.SessionsChanged -= OnSessionsChanged;
+            _manager = null;
+        }
+        Volatile.Write(ref _playing, 0);
+#endif
+    }
+
+#if WINDOWS
+    private void OnSessionsChanged(GlobalSystemMediaTransportControlsSessionManager sender, SessionsChangedEventArgs e) => Look();
+
     // On a thread of Windows' own; an exception here would end the process.
     private void Look()
     {
@@ -416,9 +440,10 @@ internal sealed class PcMedia(nint window)
         {
             lock (_gate)
             {
+                if (_manager is null) return;
                 foreach (GlobalSystemMediaTransportControlsSession old in _sessions) old.PlaybackInfoChanged -= OnChanged;
                 _sessions.Clear();
-                foreach (GlobalSystemMediaTransportControlsSession session in _manager!.GetSessions())
+                foreach (GlobalSystemMediaTransportControlsSession session in _manager.GetSessions())
                 {
                     session.PlaybackInfoChanged += OnChanged;
                     _sessions.Add(session);

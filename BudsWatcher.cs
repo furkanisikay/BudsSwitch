@@ -56,6 +56,8 @@ internal sealed unsafe class BudsWatcher
     // NTPods, which runs on real AirPods, asks eight times in 39 seconds and found a phone's chime to take them.
     private const long PODS_RECENT_MS = 15_000, PODS_LEFT_MS = 5000;
     private const int PODS_MEDIA_ASKS = 3;
+    // Media that starts again within this time of the last asking does not begin a new count; NTPods waits as long.
+    private const long PODS_MEDIA_COOL_MS = 60_000;
     // On 12-11 the link came up within 5 seconds of each of 8 requests, and the channel opened about 2 seconds later.
     private const uint TAKE_TIMEOUT_MS = 15_000;
     // On 12-10 each of 32 answers came within the second after its message, the second copy of one within two.
@@ -159,6 +161,7 @@ internal sealed unsafe class BudsWatcher
     private readonly PcMedia _media;
     /// <summary>How often the Apple headset was asked over for this PC's media since that began to play or the headset was last put away.</summary>
     private int _mediaAsks;
+    private long _mediaAskedAt = -PODS_MEDIA_COOL_MS;
     private long _podsLeftAt = -PODS_LEFT_MS;
     private readonly Dictionary<ulong, string> _candidates = [];
     /// <summary>The candidates that are Apple headsets, with their product numbers.</summary>
@@ -263,6 +266,7 @@ internal sealed unsafe class BudsWatcher
         if (_session is { } session) CloseSocket(session);
         _nearby.Stop();
         _pods.Stop();
+        _media.Stop();
         CloseRadio("exit");
         if (_arrivalNotification != 0) UnregisterDeviceNotification(_arrivalNotification);
         _arrivalNotification = 0;
@@ -387,14 +391,20 @@ internal sealed unsafe class BudsWatcher
         }
     }
 
-    /// <summary>Begins to watch what this PC plays; called when <see cref="PodsAuto"/> is turned on.</summary>
-    public void WatchMedia() => _media.Start();
+    /// <summary>Begins or ends watching what this PC plays; called when <see cref="PodsAuto"/> is turned on or off.</summary>
+    public void WatchMedia(bool watch)
+    {
+        if (watch) _media.Start();
+        else _media.Stop();
+    }
 
     /// <summary>Handles <see cref="PcMedia.MSG_PLAYING"/>: media began to play on this PC, or the last of it stopped.</summary>
     public void OnPcMedia(bool playing)
     {
         if (!playing) return;
-        _mediaAsks = 0;
+        // Media that starts anew is a new reason to ask, unless the asking has only just stopped: a player
+        // that pauses when its sound goes away and plays on by itself must not start the pulling again.
+        if (Environment.TickCount64 - _mediaAskedAt > PODS_MEDIA_COOL_MS) _mediaAsks = 0;
         BringForMedia("this PC started to play");
     }
 
@@ -413,7 +423,10 @@ internal sealed unsafe class BudsWatcher
         nint said = _pods.LastSaid(now, PODS_RECENT_MS);
         bool worn = (said & PodsEar.IN_EAR) != 0 && (said & PodsEar.NEAR) != 0, unused = (said & (PodsEar.FREE | PodsEar.IDLE)) != 0;
         if (!worn || !unused || now - _podsLeftAt < PODS_LEFT_MS) return false;
+        // Counted whether or not the pair comes: one that came and was taken again counts as well, so a
+        // phone and this PC cannot go on pulling it from each other.
         _mediaAsks++;
+        _mediaAskedAt = now;
         string name = _candidates[address];
         Log.Write($"{name}: worn near this PC and not in use; asking it over because {why} ({_mediaAsks} of {PODS_MEDIA_ASKS})");
         TakeHere(name);
@@ -712,7 +725,6 @@ internal sealed unsafe class BudsWatcher
             // A request for it is answered, and the next one need not wait for that request's time to run out.
             KillTimer(_window, TAKE_TIMER);
             _take = TakeState.Ready;
-            _mediaAsks = 0;
             Log.Write($"{session.Name}: connected, an Apple headset (product {model:X4}); listening for what it broadcasts");
             // What it said a moment ago, while it was away, is shown until it is heard again.
             long now = Environment.TickCount64;

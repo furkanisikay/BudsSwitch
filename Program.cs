@@ -449,7 +449,7 @@ internal static unsafe partial class Program
                 break;
             case PanelAction.PodsAuto:
                 BudsWatcher.PodsAuto = !BudsWatcher.PodsAuto;
-                if (BudsWatcher.PodsAuto) _watcher.WatchMedia();
+                _watcher.WatchMedia(BudsWatcher.PodsAuto && _watcher.HasPods);
                 Log.Write($"asking AirPods over when they are worn: {(BudsWatcher.PodsAuto ? "on" : "off")}");
                 break;
             case PanelAction.Language:
