@@ -88,7 +88,8 @@ internal static class Preview
         }
         TakeState take = args.Contains("asking") ? TakeState.Asking : args.Contains("noanswer") ? TakeState.NoAnswer
             : args.Contains("take") || kind == CardKind.Nearby ? TakeState.Ready : TakeState.Unavailable;
-        PanelRow[] rows = Program.Rows(args.Contains("off") ? null : status, autostart: true, take: take);
+        // With AirPods the panel has the switch for asking them over; "auto" turns it on.
+        PanelRow[] rows = Program.Rows(args.Contains("off") ? null : status, autostart: true, take: take, podsAuto: status.Model != 0 ? args.Contains("auto") : null);
 
         float unitWidth = panel ? Panel.WIDTH + 2 * Scene.MARGIN : Scene.WidthOf(kind);
         float unitHeight = panel ? Panel.HeightOf(rows) + 2 * Scene.MARGIN : Scene.HeightOf(kind);
@@ -99,7 +100,7 @@ internal static class Preview
         sheet.Clear(look == Look.Light ? LIGHT_DESKTOP : DARK_DESKTOP);
         using var frame = new Canvas(width, height, scale);
         // Nothing is known about earbuds that are only near: the nearby card has no levels.
-        if (kind == CardKind.Nearby) status = new BudsStatus(status.Name, null, null, null);
+        if (kind == CardKind.Nearby) status = new BudsStatus(status.Name, null, null, null) { Model = status.Model };
         var content = new CardContent(kind, Texts.CardTitle(kind, status), kind == CardKind.Nearby ? Texts.NearbyLine(take) : Texts.CardLine(kind, status),
             status.BatteryLeft, status.BatteryRight, look, accent, take, Hot: kind == CardKind.Nearby && args.Contains("hot"), Model: status.Model);
         var buds = Scene.BudPictures(scale, content);

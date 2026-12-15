@@ -8,7 +8,9 @@ text of its release on GitHub.
 - **AirPods and Beats on Windows, experimental.** When a pair that is paired with the PC connects, the connect
   card and the panel show the levels of both earbuds and of the case, which of them charges and whether an
   earbud is in an ear. The numbers are read from what AirPods broadcast, in steps of 10%, and nothing is sent
-  to them. Noise control is not offered: Windows gives a program no way to that channel without a driver.
+  to them. When they come out of their case near the PC and are connected to nothing, a card offers to
+  connect them; "Connect AirPods when worn" in the panel, off at first, connects them without the card.
+  Noise control is not offered: Windows gives a program no way to that channel without a driver.
   Written after what others published and never tried with real AirPods; the README says what that means,
   and that another pair of the same model nearby can be mistaken for yours.
 

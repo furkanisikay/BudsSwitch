@@ -22,12 +22,24 @@ internal sealed class FakePods : IBluetooth
     // right 80% charging in the case, the case at 60%.
     private static readonly byte[] ANOTHER = Frame("0719010E200B338F030005"), OWN = Frame("0719010E203387A6030004");
 
+    /// <summary>
+    /// What the headset says while it is away, for <see cref="Say"/>: in the open case, in the closed case,
+    /// both in the ears (left 80%, right 70%), and the same while it plays music on another device.
+    /// The first three say they are connected to nothing.
+    /// </summary>
+    public static readonly byte[] OPENED = Frame("0719010E201587F6510000"), CASED = Frame("0719010E201587F6590000"),
+        WORN = Frame("0719010E200B878F030000"), WORN_BUSY = Frame("0719010E200B878F030005");
+
     private readonly Lock _gate = new();
     private Action<ulong, bool>? _linkChanged;
     private bool _connected;
+    private PodsEar? _ear;
 
     /// <summary>Whether the app asked for a channel to the headset, which it must never do.</summary>
     public bool ChannelAsked { get; private set; }
+
+    /// <summary>How often the app asked the system to connect the headset.</summary>
+    public int ConnectsAsked { get; private set; }
 
     public void Start(Action<ulong, bool> linkChanged, Action<bool> radioChanged) => _linkChanged = linkChanged;
 
@@ -41,6 +53,7 @@ internal sealed class FakePods : IBluetooth
     public bool Connect(string deviceName)
     {
         if (deviceName != NAME) return false;
+        ConnectsAsked++;
         Console.WriteLine("bluetooth connect asked");
         _ = Task.Delay(LINK_DELAY_MS).ContinueWith(_ => Link(true));
         return true;
@@ -54,12 +67,23 @@ internal sealed class FakePods : IBluetooth
         return null;
     }
 
-    /// <summary>Plays the air of one stretch of listening: the other pair first and quieter, then the user's own.</summary>
-    public void Play(PodsEar ear) => _ = Task.Delay(AIR_DELAY_MS).ContinueWith(_ =>
+    /// <summary>
+    /// The app began to listen. For a connected headset the air of one stretch plays by itself: the other
+    /// pair first and quieter, then the user's own. For one that is away the check says what is heard.
+    /// </summary>
+    public void Play(PodsEar ear, bool away)
     {
-        ear.CheckHear(ANOTHER, 2, -72);
-        ear.CheckHear(OWN, 1, -48);
-    });
+        _ear = ear;
+        if (away) return;
+        _ = Task.Delay(AIR_DELAY_MS).ContinueWith(_ =>
+        {
+            ear.CheckHear(ANOTHER, 2, -72);
+            ear.CheckHear(OWN, 1, -48);
+        });
+    }
+
+    /// <summary>Lets the app hear one advertisement of the headset.</summary>
+    public void Say(byte[] frame, int signal = -50) => _ear?.CheckHear(frame, 1, signal);
 
     public void Drop() => Link(false);
 

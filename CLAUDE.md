@@ -47,6 +47,9 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
 - **AirPods are only heard.** `AirPods.cs` reads the advertisement AirPods and Beats broadcast and finds paired
   Apple headsets by the maker number in Windows' registry; `BudsWatcher` gives such a headset a session without
   a channel (`Session.Model`) and fills the same `BudsStatus` from what is heard, marked `Settings.Heard`.
+  While the headset is away the watcher listens all the time and offers it on the Connect card, or asks it over
+  by itself when `BudsWatcher.PodsAuto` is on; only a headset that says it is connected to nothing is touched.
+  `portable/FakePods.cs` plays a pair and the air around it for `--hostcheck <folder> pods`.
   Nothing is sent to them, and their settings channel (L2CAP) cannot be opened from a Windows program. None of
   it has met real AirPods: keep "AirPods" in `docs/PROTOCOL.md` and the README's section honest about that,
   and draw them with `--render connected pods` or `airpods`.

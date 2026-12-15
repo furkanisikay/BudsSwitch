@@ -86,11 +86,20 @@ internal readonly record struct AirPodsAdvert(ushort Model, int? Left, int? Righ
 /// </summary>
 internal sealed class PodsEar
 {
-    /// <summary>Posted to the window at the first advertisement of a stretch that fits (wParam 0) and when Windows ends the listening (wParam 1).</summary>
+    /// <summary>
+    /// Posted to the window at the first advertisement of a stretch that fits (wParam 0), when Windows ends
+    /// the listening (wParam 1), and for what a headset that is not connected says (wParam has <see cref="AWAY"/>).
+    /// </summary>
     public const uint MSG_HEARD = WM_APP + 6;
     public const nint FIRST = 0, ENDED = 1;
+    /// <summary>What a headset that is away says, as bits of wParam: an earbud is in an ear, the lid is open, it is connected to nothing, it is close.</summary>
+    public const nint AWAY = 0x100, IN_EAR = 1, LID_OPEN = 2, FREE = 4, NEAR = 8;
     // Not measured with AirPods: the signal Galaxy Buds had on the same desk, see Nearby.
     private const short MIN_SIGNAL_DBM = -80;
+    // Close enough to connect without asking. Not measured: Galaxy Buds on the desk came in at -40 to -74 dBm.
+    private const short NEAR_SIGNAL_DBM = -65;
+    // The same word of a headset that is away is passed on again after this long, so that its being there stays known.
+    private const long REPEAT_MS = 5000;
     private const string APPLE_KEY = "_VID&0001004C_PID&";
     // Apple's headsets have product numbers 0x2002 and up to 0x20FF; its phones, tablets and computers have others.
     private const int HEADSET_PRODUCTS = 0x2000;
@@ -101,6 +110,10 @@ internal sealed class PodsEar
     private ulong _sender;
     private int _senderSignal;
     private int _model;
+    private bool _away;
+    private nint _said = -1;
+    private long _saidAt;
+    private (AirPodsAdvert Advert, long At)? _last;
 #if WINDOWS
     private bool _failed;
     private BluetoothLEAdvertisementWatcher? _watcher;
@@ -108,17 +121,51 @@ internal sealed class PodsEar
 
     public PodsEar(nint window) => _window = window;
 
-#if DEBUG
-    /// <summary>Stand-ins a check sets before the watcher starts: the paired Apple headsets in place of the registry's, and what plays the air when a stretch of listening begins.</summary>
+#if DEBUG && !WINDOWS
+    /// <summary>
+    /// Stand-ins the host check of the Linux and macOS program sets before the watcher starts: the paired
+    /// Apple headsets in place of the registry's, and what plays the air when listening begins.
+    /// </summary>
     internal static Dictionary<ulong, ushort>? CheckPaired;
-    internal static Action<PodsEar>? CheckListen;
+    /// <summary>Called when listening begins, with whether it is for a headset that is away.</summary>
+    internal static Action<PodsEar, bool>? CheckListen;
+    private bool _checkListening;
 
     /// <summary>An advertisement as a check's stand-in sends it, taken the way Windows' own would be.</summary>
     internal void CheckHear(ReadOnlySpan<byte> data, ulong sender, int signal)
     {
-        if (AirPodsAdvert.Read(data) is { } advert && Accept(advert, sender, signal)) PostMessageW(_window, MSG_HEARD, FIRST, 0);
+        if (AirPodsAdvert.Read(data) is { } advert) Hear(advert, sender, signal, Environment.TickCount64);
     }
 #endif
+
+    /// <summary>What a headset that is away says, as the bits of <see cref="AWAY"/>.</summary>
+    internal static nint Said(AirPodsAdvert advert, int signal) => AWAY | (advert.InEarLeft || advert.InEarRight ? IN_EAR : 0)
+        | (advert.LidOpen == true ? LID_OPEN : 0) | (advert.Connection == 0 ? FREE : 0) | (signal >= NEAR_SIGNAL_DBM ? NEAR : 0);
+
+    /// <summary>What was last heard of the headset while it was away, when that is no older than a time.</summary>
+    public AirPodsAdvert? Last(long now, long longestMs)
+    {
+        lock (_gate) return _last is var (advert, at) && now - at <= longestMs ? advert : null;
+    }
+
+    // On a thread of Windows' own, or of a check.
+    private void Hear(AirPodsAdvert advert, ulong sender, int signal, long now)
+    {
+        if (!Volatile.Read(ref _away))
+        {
+            if (Accept(advert, sender, signal)) PostMessageW(_window, MSG_HEARD, FIRST, 0);
+            return;
+        }
+        if (advert.Model != Volatile.Read(ref _model) || signal < MIN_SIGNAL_DBM) return;
+        nint said = Said(advert, signal);
+        lock (_gate)
+        {
+            _last = (advert, now);
+            if (said == _said && now - _saidAt < REPEAT_MS) return;
+            (_said, _saidAt) = (said, now);
+        }
+        PostMessageW(_window, MSG_HEARD, said, 0);
+    }
 
     /// <summary>
     /// The paired devices that name Apple as their maker, with the product number each gave Windows.
@@ -127,7 +174,7 @@ internal sealed class PodsEar
     // ponytail: Windows only. On Linux BlueZ has the same two numbers in a device's Modalias.
     public static Dictionary<ulong, ushort> Paired()
     {
-#if DEBUG
+#if DEBUG && !WINDOWS
         if (CheckPaired is not null) return new(CheckPaired);
 #endif
         var found = new Dictionary<ulong, ushort>();
@@ -170,30 +217,35 @@ internal sealed class PodsEar
     /// <summary>Begins a stretch: forgets what was heard and sets the model whose advertisements are believed.</summary>
     internal void Expect(ushort model)
     {
-        lock (_gate) (_heard, _sender, _senderSignal) = (null, 0, 0);
+        lock (_gate) (_heard, _sender, _senderSignal, _said) = (null, 0, 0, -1);
         Volatile.Write(ref _model, model);
     }
 
-    /// <summary>Starts a stretch of listening for headsets of one model; does nothing while listening.</summary>
-    public void Listen(ushort model)
+    /// <summary>Starts listening for headsets of one model; does nothing while listening.</summary>
+    /// <param name="away">The headset is not connected: every change in what it says is passed on, until <see cref="Stop"/>. Otherwise a stretch begins.</param>
+    public void Listen(ushort model, bool away = false)
     {
-#if DEBUG
+#if DEBUG && !WINDOWS
         if (CheckListen is { } play)
         {
+            if (_checkListening) return;
+            _checkListening = true;
             Expect(model);
-            play(this);
+            Volatile.Write(ref _away, away);
+            play(this, away);
             return;
         }
 #endif
 #if WINDOWS
         if (_watcher is not null) return;
         Expect(model);
+        Volatile.Write(ref _away, away);
         try
         {
             var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Passive };
-            // Windows matches the data as a prefix, so of all that Apple devices broadcast only this kind wakes the app.
+            // Windows matches the data as a prefix, so of all that Apple devices broadcast only this model's status wakes the app.
             using var kind = new DataWriter();
-            kind.WriteBytes([AirPodsAdvert.KIND, AirPodsAdvert.REST_LENGTH, AirPodsAdvert.STATUS_FRAME]);
+            kind.WriteBytes([AirPodsAdvert.KIND, AirPodsAdvert.REST_LENGTH, AirPodsAdvert.STATUS_FRAME, (byte)model, (byte)(model >> 8)]);
             watcher.AdvertisementFilter.Advertisement.ManufacturerData.Add(new BluetoothLEManufacturerData(AirPodsAdvert.APPLE, kind.DetachBuffer()));
             watcher.Received += OnReceived;
             watcher.Stopped += OnStopped;
@@ -212,6 +264,9 @@ internal sealed class PodsEar
 
     public void Stop()
     {
+#if DEBUG && !WINDOWS
+        _checkListening = false;
+#endif
 #if WINDOWS
         if (_watcher is not { } watcher) return;
         _watcher = null;
@@ -263,8 +318,7 @@ internal sealed class PodsEar
                 if (part.CompanyId != AirPodsAdvert.APPLE || part.Data.Length != AirPodsAdvert.LENGTH) continue;
                 byte[] data = new byte[AirPodsAdvert.LENGTH];
                 using (DataReader reader = DataReader.FromBuffer(part.Data)) reader.ReadBytes(data);
-                if (AirPodsAdvert.Read(data) is { } advert && Accept(advert, e.BluetoothAddress, e.RawSignalStrengthInDBm))
-                    PostMessageW(_window, MSG_HEARD, FIRST, 0);
+                if (AirPodsAdvert.Read(data) is { } advert) Hear(advert, e.BluetoothAddress, e.RawSignalStrengthInDBm, Environment.TickCount64);
             }
         }
         catch (Exception ex)

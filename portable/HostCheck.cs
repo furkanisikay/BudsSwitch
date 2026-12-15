@@ -315,23 +315,64 @@ internal static unsafe partial class Program
                 return reached();
             }
 
-            var events = new List<BudsEvent>();
-            _watcher!.Notify += (reason, _) => events.Add(reason);
+            // Lets what was said reach the window and be acted on, when nothing is expected to come of it.
+            void Settle()
+            {
+                for (long until = Environment.TickCount64 + 500; Environment.TickCount64 < until;) DwmFlush();
+            }
+
+            var events = new List<(BudsEvent Reason, BudsStatus Pair)>();
+            int Cards() => events.Count(told => told.Reason == BudsEvent.Nearby);
+            _watcher!.Notify += (reason, pair) => events.Add((reason, pair));
             _watcher.StatusChanged += () => _tray!.Update(_watcher.Status);
+            BudsWatcher.PodsAuto = false;
             _watcher.Start();
-            Check("Watcher_PairedAirPodsAway_CanBeAskedOver", _watcher.Status is null && _watcher.Take == TakeState.Ready);
-            _watcher.TakeHere();
-            Check("Watcher_AirPodsConnected_ShowsThemBeforeTheyAreHeard", Until(() => _watcher.Status is { Name: FakePods.NAME, Model: FakePods.PRODUCT, BatteryLeft: null, Settings: null }));
-            Check("Watcher_AirPodsNotHeardYet_AnnouncesNothing", events.Count == 0);
+            Check("Watcher_PairedAirPodsAway_CanBeAskedOver", _watcher.Status is null && _watcher is { Take: TakeState.Ready, HasPods: true });
+            Check("Rows_AirPodsPaired_OfferTheSwitchAndItIsOff", Rows(null, autostart: false, podsAuto: BudsWatcher.PodsAuto).Single(row => row.Action == PanelAction.PodsAuto).On == false
+                && Rows(null, autostart: false).All(row => row.Action != PanelAction.PodsAuto));
+
+            // The case is opened next to the computer: a card offers the pair, once, and nothing is asked of it.
+            air.Say(FakePods.OPENED);
+            Check("Watcher_AirPodsCaseOpened_OffersThemOnACard", Until(() => Cards() == 1) && events[0].Pair is { Name: FakePods.NAME, Model: FakePods.PRODUCT });
+            air.Say(FakePods.WORN);
+            Settle();
+            Check("Watcher_AirPodsWornWithTheSwitchOff_AsksNothingAndOffersNoSecondCard", Cards() == 1 && air.ConnectsAsked == 0);
+
+            // The card's button. What they said while they were away is shown at once.
+            _watcher.TakeOffered();
+            Check("Watcher_AirPodsConnected_ShowsWhatTheySaidAMomentAgo", Until(() => _watcher.Status is { Name: FakePods.NAME, Model: FakePods.PRODUCT, BatteryLeft: 80, BatteryRight: 70 }));
+            Check("Watcher_AirPodsNotHeardHereYet_AnnouncesNothing", events.Count == 1 && air.ConnectsAsked == 1);
             // The stretch ends four seconds after the first advertisement; the louder of the two pairs is the user's.
             Check("Watcher_TwoPairsHeard_ShowsTheLouderOnesLevels", Until(() => _watcher.Status is { BatteryLeft: 70, BatteryRight: 80,
                 PlaceLeft: BudsProperties.PLACE_IN_EAR, PlaceRight: BudsProperties.PLACE_IN_OPEN_CASE, Settings: { Heard: true, CaseBattery: 60, ChargingRight: true } }));
-            Check("Watcher_AirPodsHeard_AnnouncesTheConnectionOnce", events.SequenceEqual([BudsEvent.Connected]));
+            Check("Watcher_AirPodsHeard_AnnouncesTheConnectionOnce", events.Select(told => told.Reason).SequenceEqual([BudsEvent.Nearby, BudsEvent.Connected]));
             Check("Rows_AirPodsShown_OfferNoNoiseAndNoSettings", !Rows(_watcher.Status, autostart: false).Any(row => row.Action is PanelAction.Noise or PanelAction.OpenPage));
             Check("Tray_AirPodsConnected_SaysSo", TrayIcon.GetIcons(Application.Current!)?.FirstOrDefault()?.ToolTipText == Texts.Tooltip(_watcher.Status));
-            Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
             air.Drop();
             Check("Watcher_AirPodsGone_ShowsNone", Until(() => _watcher.Status is null));
+
+            // They went to another device and are still in the ears: with the switch on as well, they are left alone.
+            BudsWatcher.PodsAuto = true;
+            air.Say(FakePods.WORN);
+            Settle();
+            Check("Watcher_AirPodsThatJustLeft_AreNotAskedBack", air.ConnectsAsked == 1 && Cards() == 1);
+            // Put away and taken out again while they play on a phone: busy, nothing is asked.
+            air.Say(FakePods.CASED);
+            air.Say(FakePods.WORN_BUSY);
+            Settle();
+            Check("Watcher_AirPodsPlayingElsewhere_AreNotAskedOver", air.ConnectsAsked == 1 && Cards() == 1);
+            // Worn, free, but across the room: a card, no request.
+            air.Say(FakePods.CASED);
+            air.Say(FakePods.WORN, -75);
+            Check("Watcher_AirPodsWornFarAway_AreOfferedNotAsked", Until(() => Cards() == 2) && air.ConnectsAsked == 1);
+            // Worn, free and close: asked over without a card, once.
+            air.Say(FakePods.CASED);
+            air.Say(FakePods.WORN);
+            Check("Watcher_AirPodsWornNearWithTheSwitchOn_AreAskedOver", Until(() => _watcher.Status is not null) && air.ConnectsAsked == 2 && Cards() == 2);
+            Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
+            BudsWatcher.PodsAuto = false;
+            air.Drop();
+            Check("Watcher_AirPodsGoneAgain_ShowsNone", Until(() => _watcher.Status is null));
             _watcher.Stop();
         }
 

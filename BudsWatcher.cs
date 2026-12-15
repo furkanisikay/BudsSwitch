@@ -49,6 +49,8 @@ internal sealed unsafe class BudsWatcher
     private const uint PODS_SETTLE_MS = 4000;
     // Levels nobody has confirmed for this long are no longer shown.
     private const long PODS_STALE_MS = 600_000;
+    // What a headset said this long before it connected still counts as its levels at the start.
+    private const long PODS_CARRY_MS = 30_000;
     // On 12-11 the link came up within 5 seconds of each of 8 requests, and the channel opened about 2 seconds later.
     private const uint TAKE_TIMEOUT_MS = 15_000;
     // On 12-10 each of 32 answers came within the second after its message, the second copy of one within two.
@@ -96,7 +98,8 @@ internal sealed unsafe class BudsWatcher
 
     private static readonly string ACCOUNT_FILE = Path.Combine(Path.GetDirectoryName(Log.FilePath)!, "account");
     private static readonly string OWNER_ID_FILE = Path.Combine(Path.GetDirectoryName(Log.FilePath)!, "owner-id");
-    private static int? _account, _ownerId;
+    private static readonly string PODS_AUTO_FILE = Path.Combine(Path.GetDirectoryName(Log.FilePath)!, "pods-auto");
+    private static int? _account, _ownerId, _podsAuto;
 
     /// <summary>
     /// The account value last seen on a device connected alongside (a phone, or a PC that copied a
@@ -143,6 +146,11 @@ internal sealed unsafe class BudsWatcher
     private readonly PodsEar _pods;
     /// <summary>A stretch of listening for the connected Apple headset is under way, whether or not Windows could start it.</summary>
     private bool _podsStretch;
+    // Whether a headset that is away has newly come out, and has newly been put into an ear: the same
+    // reckoning as for Galaxy Buds that turn up nearby, of which only Nearby.IsNews is used here.
+    private readonly Nearby _podsOut = new(0), _podsWorn = new(0);
+    /// <summary>The pair the card that is up offers.</summary>
+    private string? _offered;
     private readonly Dictionary<ulong, string> _candidates = [];
     /// <summary>The candidates that are Apple headsets, with their product numbers.</summary>
     private Dictionary<ulong, ushort> _apple = [];
@@ -285,26 +293,94 @@ internal sealed unsafe class BudsWatcher
     /// </summary>
     private void ListenWhileAway(bool afterDisconnect = false)
     {
-        if (_radio != 0 && _session is null && _pendingAddress == 0 && Candidate(galaxyOnly: true) is not null) _nearby.Listen(KnownOwnerId, afterDisconnect);
+        bool away = _radio != 0 && _session is null && _pendingAddress == 0;
+        if (away && Candidate(galaxyOnly: true) is not null) _nearby.Listen(KnownOwnerId, afterDisconnect);
         else _nearby.Stop();
+
+        if (away && ApplePair() is var (_, model))
+        {
+            // A headset that has just left went to another device: nothing is offered and nothing is asked
+            // of it until it has been silent for a while, or was put away and taken out again.
+            if (afterDisconnect)
+            {
+                _podsOut.Listen(0, afterDisconnect: true);
+                _podsWorn.Listen(0, afterDisconnect: true);
+            }
+            _pods.Listen(model, away: true);
+        }
+        // A session with an Apple headset listens in stretches of its own.
+        else if (_session is not { Model: not 0 }) _pods.Stop();
+    }
+
+    /// <summary>The paired Apple headset that is listened for and offered: its address and product number.</summary>
+    // ponytail: the first one. A choice when someone has two pairs of AirPods.
+    private (ulong Address, ushort Model)? ApplePair() =>
+        _apple.FirstOrDefault(pair => _candidates.ContainsKey(pair.Key)) is { Key: not 0 } pair ? (pair.Key, pair.Value) : null;
+
+    /// <summary>Whether an Apple headset is paired, which is when <see cref="PodsAuto"/> means something.</summary>
+    public bool HasPods => ApplePair() is not null;
+
+    /// <summary>
+    /// Whether a paired Apple headset is asked over without a card when it is put into an ear close by
+    /// and says it is connected to nothing. Kept in a file next to the log; off until the user turns it on.
+    /// </summary>
+    public static bool PodsAuto
+    {
+        get => (_podsAuto ??= Kept(PODS_AUTO_FILE)) == 1;
+        set => Keep(ref _podsAuto, PODS_AUTO_FILE, value ? 1 : 0);
     }
 
     /// <summary>Handles <see cref="Nearby.MSG_HEARD"/>.</summary>
     public void OnHeard(nint what)
     {
         if (!_nearby.OnHeard(what, Environment.TickCount64)) return;
-        if (Take is (TakeState.Ready or TakeState.NoAnswer) && Candidate(galaxyOnly: true) is { } galaxy) Notify?.Invoke(BudsEvent.Nearby, new BudsStatus(galaxy, null, null, null));
+        if (Take is (TakeState.Ready or TakeState.NoAnswer) && Candidate(galaxyOnly: true) is { } galaxy) Offer(new BudsStatus(galaxy, null, null, null));
         else Log.Write($"{Log.DIAGNOSTIC}no card for the earbuds nearby: {Take}");
+    }
+
+    /// <summary>Shows the card that offers a pair that is near, and remembers which pair its button is for.</summary>
+    private void Offer(BudsStatus pair)
+    {
+        _offered = pair.Name;
+        Notify?.Invoke(BudsEvent.Nearby, pair);
+    }
+
+    /// <summary>
+    /// What a paired Apple headset that is not connected said (the bits of <see cref="PodsEar.AWAY"/>).
+    /// Out of its case or in an ear, and connected to nothing, it is offered on a card once; with
+    /// <see cref="PodsAuto"/> on, it is asked over without a card when it is in an ear close by.
+    /// Any other state of its connection counts as busy: it may be playing on a phone.
+    /// </summary>
+    private void OnPodsAway(nint said)
+    {
+        if (_session is not null || _pendingAddress != 0 || ApplePair() is not var (address, model)) return;
+        long now = Environment.TickCount64;
+        bool free = (said & PodsEar.FREE) != 0, inEar = (said & PodsEar.IN_EAR) != 0;
+        bool worn = _podsWorn.IsNews(free && inEar && (said & PodsEar.NEAR) != 0, now);
+        bool appeared = _podsOut.IsNews(free && (inEar || (said & PodsEar.LID_OPEN) != 0), now);
+        if (Take is not (TakeState.Ready or TakeState.NoAnswer)) return;
+        string name = _candidates[address];
+        if (worn && PodsAuto)
+        {
+            Log.Write($"{name}: put into an ear near this PC and connected to nothing; asking it over");
+            TakeHere(name);
+        }
+        else if (appeared)
+        {
+            Log.Write($"{Log.DIAGNOSTIC}{name}: heard nearby, connected to nothing");
+            Offer(new BudsStatus(name, null, null, null) { Model = model });
+        }
     }
 
     /// <summary>
     /// Asks Windows to connect the paired earbuds to this PC. Whether a device that has them stays
     /// connected is the earbuds' decision; see "Two PCs" in docs/PROTOCOL.md.
     /// </summary>
-    public void TakeHere()
+    /// <param name="name">The pair to ask; without one, Galaxy Buds before an Apple headset.</param>
+    public void TakeHere(string? name = null)
     {
         if (Take is not (TakeState.Ready or TakeState.NoAnswer)) return;
-        string name = Candidate(galaxyOnly: false)!;
+        name ??= Candidate(galaxyOnly: false)!;
         _take = TakeState.Asking;
         // Activating the audio drivers can take a moment; the window's thread does not wait for it.
         new Thread(() => Log.Write($"{name}: asked over to this PC, {BtAudio.RequestConnect(name)} audio driver(s) took the request"))
@@ -312,6 +388,9 @@ internal sealed unsafe class BudsWatcher
         SetTimer(_window, TAKE_TIMER, TAKE_TIMEOUT_MS, 0);
         StatusChanged?.Invoke();
     }
+
+    /// <summary>The button of the card that offered a pair: asks that pair over.</summary>
+    public void TakeOffered() => TakeHere(_offered is { } name && _candidates.ContainsValue(name) ? name : null);
 
     /// <summary>Resyncs shortly, once the radio has had time to settle.</summary>
     public void ResyncSoon() => SetTimer(_window, RESYNC_TIMER, RESYNC_DELAY_MS, 0);
@@ -508,6 +587,7 @@ internal sealed unsafe class BudsWatcher
     public void OnPodsHeard(nint what)
     {
         if (what == PodsEar.ENDED) _pods.OnEnded();
+        else if ((what & PodsEar.AWAY) != 0) OnPodsAway(what);
         // A pair of the model was heard: the stretch goes on a little for a louder one, then ends.
         else if (_podsStretch && _session is { Model: not 0 }) SetTimer(_window, PODS_TIMER, PODS_SETTLE_MS, 0);
     }
@@ -577,8 +657,15 @@ internal sealed unsafe class BudsWatcher
             session.Model = model;
             session.OpenedAt = Environment.TickCount64;
             _sawDisconnected = false;
+            // A request for it is answered, and the next one need not wait for that request's time to run out.
+            KillTimer(_window, TAKE_TIMER);
+            _take = TakeState.Ready;
             Log.Write($"{session.Name}: connected, an Apple headset (product {model:X4}); listening for what it broadcasts");
-            SetStatus(new BudsStatus(session.Name, null, null, null) { Model = model });
+            // What it said a moment ago, while it was away, is shown until it is heard again.
+            long now = Environment.TickCount64;
+            BudsStatus? carried = _pods.Last(now, PODS_CARRY_MS)?.ToStatus(session.Name);
+            if (carried is not null) session.HeardAt = now;
+            SetStatus(carried ?? new BudsStatus(session.Name, null, null, null) { Model = model });
             ListenForPods(session);
             return;
         }

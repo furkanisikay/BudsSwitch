@@ -322,6 +322,24 @@ frames in a stretch the loudest is believed. A pair of the same model that lies 
 the user's is therefore mistaken for it, and so is the only pair of that model in the room while the user's
 own is silent in its closed case. Levels nobody confirmed for ten minutes are taken off the panel.
 
+**Connecting.** While a paired Apple headset is not connected, BudsSwitch listens all the time, with the
+product number in the filter Windows applies, as it does for Galaxy Buds. What a frame says is reduced to
+four things: an earbud is in an ear, the lid is open, offset 10 is 0, the signal is at least -65 dBm. Out of
+the case or in an ear with offset 10 at 0, the pair is offered once on the Connect card. With "Connect
+AirPods when worn" on, a pair in an ear at -65 dBm or louder with offset 10 at 0 is asked over without the
+card, through the same request to Windows' audio drivers as for Galaxy Buds
+([AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) connects AirPods with that request). Every
+other value of offset 10 counts as busy, 4 (idle on another device) included. A pair that has just left the
+PC is neither offered nor asked until it was silent for 20 seconds or stopped being out and free, the rule
+[CAPod](https://github.com/d4rken-org/capod/pull/789) came to after pairs were pulled back from another
+device within seconds. The request goes to the user's own paired headset whatever was heard, so a stranger's
+frame can at worst bring the user's own pair over. What the last frame before the connection said is shown
+until the pair is heard again: other programs report that connected AirPods are often not heard at all.
+
+None of this met a device. In particular nobody here saw what offset 10 says while a computer that is not
+Apple's has the pair (one report says it looks like "not connected", which would make a pair in use on a
+Windows PC look free to a second one), and two iCloud devices are reported to give values 8 to 11.
+
 Sources, all read and none copied: [furiousMAC/continuity](https://github.com/furiousMAC/continuity) and
 Celosia and Cunche's paper for the layout, [CAPod](https://github.com/d4rken-org/capod) for the bits of
 offsets 5, 8 and 10 and for the captured frames in the self-test,
@@ -332,9 +350,10 @@ They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing fo
 
 ## What was not measured
 
-- Anything about AirPods: whether Windows files them under Apple's maker number, how often a connected pair
-  broadcasts, how long the listening takes to hear one, what it costs sound and Wi-Fi on a shared radio,
-  whether "Bring earbuds to this PC" brings them, and every number in the section above.
+- Anything about AirPods: whether Windows files them under Apple's maker number, whether a connected pair
+  broadcasts at all and how often, how long the listening takes to hear one, what it costs sound and Wi-Fi on
+  a shared radio, whether a request brings over a pair that an iPhone has, whether the iPhone takes it back,
+  what a pair says at offset 10 in each of those states, and every number in the section above.
 
 - Which of three devices the earbuds drop when a PC asks for them while the phone has the sound.
 - A request for earbuds that are off, in the closed case or out of range.

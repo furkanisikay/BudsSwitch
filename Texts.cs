@@ -42,6 +42,8 @@ internal static class Texts
     private static readonly string[] NOISE_NAMES_TR = ["Kapalı", "Ortam sesi", "Gürültü engelleme"];
     private static readonly string[] NOISE_NAMES_EN = ["Off", "Ambient sound", "Noise cancelling"];
     public static string Charging => _turkish ? "Şarj oluyor" : "Charging";
+    /// <summary>The switch for asking an Apple headset over by itself; see <see cref="BudsWatcher.PodsAuto"/>.</summary>
+    public static string PodsAuto => _turkish ? "AirPods takılınca bağla" : "Connect AirPods when worn";
     /// <summary>Under the levels of earbuds that are only heard (see <see cref="AirPodsAdvert"/>): where the numbers come from, or that none came yet.</summary>
     public static string HeardLine(bool heard) => heard
         ? _turkish ? "Kulaklığın yayınından, %10 adımlarla" : "From their broadcast, in steps of 10%"

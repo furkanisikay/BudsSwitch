@@ -156,11 +156,13 @@ yayından bir şey saklamaz, günlüğe de yazmaz.
 
 AirPods için uygulama, eşleşmiş cihazlardan hangilerinin üreticisinin Apple olduğunu kayıt defterinden okur. Bu
 iş sırasında havaya hiçbir şey çıkmaz. Yalnız Apple'ın kulaklıkları sayılır, telefonları ve bilgisayarları
-sayılmaz. Bu cihazlardan biri bağlıyken Windows'a AirPods'un yaptığı yayını dinletir: iki dakikada bir ve pano
-açıldığında, en çok yirmi saniye boyunca. Yakındaki herkesin AirPods'u bu yayını yapar. Uygulama her yayının
+sayılmaz. Böyle bir kulaklık eşleşmiş ama bağlı değilken uygulama, Galaxy Buds için yaptığı gibi, Windows'a o
+modelin yaptığı yayını sürekli dinletir. Kulaklık bağlıyken iki dakikada bir ve pano açıldığında, en çok yirmi
+saniye dinletir. Yakındaki herkesin AirPods'u bu yayını yapar. Uygulama her yayının
 modeline ve sinyal gücüne bakar, seninki saydığının pil düzeylerini bir sonraki yayına kadar tutar ve düzeyler
 değiştiğinde günlüğe yazar. Yayının şifreli kısmını okumaz. Başka bir çiftten hiçbir şey saklamaz ve günlüğe
-yazmaz.
+yazmaz. "AirPods takılınca bağla" seçeneğinin açık olup olmadığı günlüğün yanındaki üçüncü küçük dosyada,
+`pods-auto` içinde durur.
 
 ## Kod imzalama politikası (Code signing policy)
 
@@ -238,9 +240,20 @@ Bunun sonuçları:
 - **Gürültü kontrolü ve ayarlar yok.** AirPods bunları Windows'un yalnız sürücülere açtığı bir Bluetooth
   kanalından alır. Windows'ta bunları sunan programlar, Windows'un test kipini isteyen bir sürücü kurar.
   BudsSwitch sürücü kurmaz. Modu kulaklığın sapından değiştirirsin.
-- **Otomatik geçiş yok.** AirPods Apple cihazları arasında Apple hesabı üzerinden geçer. "Kulaklığı bu
-  bilgisayara al" her kulaklıkta olduğu gibi Windows'tan bağlanmasını ister. AirPods'un bu durumda iPhone'dan
-  ayrılıp ayrılmadığı denenmedi.
+- **Bağlantıyı kulaklık kurmaz, bilgisayar ister.** Galaxy Buds otomatik geçiş işaretini aldıktan sonra
+  bilgisayara kendisi geçer. AirPods bunu yalnız Apple cihazları arasında, Apple hesabı üzerinden yapar. Burada
+  bilgisayar Windows'tan bağlanmasını ister ve bunun üç yolu vardır:
+  - **Kart.** AirPods'un bilgisayarın yakınında kutusundan çıktığında ya da kulağa takıldığında, hiçbir şeye
+    bağlı olmadığını söylüyorsa, Bağlan düğmeli bir kart çıkar.
+  - **Kendiliğinden, sen açarsan.** Panodaki "AirPods takılınca bağla" açıkken, bilgisayarın hemen yanında
+    kulağa takılan ve hiçbir şeye bağlı olmadığını söyleyen AirPods kart çıkmadan bağlanır. Sen açana kadar
+    kapalıdır.
+  - **Panodaki "Kulaklığı bu bilgisayara al"**, istediğin an.
+
+  Bir şeye bağlı olduğunu söyleyen AirPods'a, ses çalsın çalmasın, dokunulmaz: telefonda kullanılıyor olabilir.
+  Bilgisayardan az önce ayrılmış AirPods, kutusuna konup çıkarılana ya da bir süre sessiz kalana kadar geri
+  istenmez. Şunlar denenmedi: iPhone'a bağlı AirPods istenince geliyor mu, iPhone onu geri alıyor mu, ve Apple
+  dışı bir cihaz ona bağlıyken "hiçbir şeye bağlı değilim" mi diyor.
 - AirPods Max ve Beats bir çift AirPods olarak çizilir, tek pil düzeyi iki tarafta da gösterilir.
 
 AirPods'un varsa dene ve bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç: model, panonun

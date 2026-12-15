@@ -158,11 +158,13 @@ for the advertisement Galaxy Buds broadcast. Other people's earbuds nearby send 
 two bytes of each with `owner-id`, and keeps and logs nothing of an advertisement, its own earbuds' included.
 
 For AirPods the app reads, in the registry, which paired devices name Apple as their maker; that goes over no
-radio. Only Apple's headsets count, not its phones or computers. While one of them is connected it has Windows
-listen for the broadcast AirPods make, for up to twenty seconds every two minutes and when the panel opens.
+radio. Only Apple's headsets count, not its phones or computers. While such a headset is paired and not
+connected, the app has Windows listen for the broadcast AirPods of that model make, all the time, as it does
+for Galaxy Buds; while it is connected, for up to twenty seconds every two minutes and when the panel opens.
 Everyone's AirPods nearby make that broadcast. The app looks at the model and the signal
 strength of each, keeps the levels of the one it believes to be yours until the next one, logs those levels
-when they change, and does not read the encrypted part. Nothing of another pair is kept or logged.
+when they change, and does not read the encrypted part. Nothing of another pair is kept or logged. Whether
+"Connect AirPods when worn" is on is kept in a third small file next to the log, `pods-auto`.
 
 ## Code signing policy
 
@@ -239,8 +241,20 @@ It sends them nothing. The numbers come from the short broadcast AirPods make fo
 - **No noise control and no settings.** AirPods take those on a kind of Bluetooth channel that Windows gives
   to drivers only. The programs that offer them on Windows install a driver that needs Windows' test mode;
   BudsSwitch does not. Switch modes on the earbuds themselves.
-- **No auto switch.** AirPods move between Apple devices through an Apple account. "Bring earbuds to this PC"
-  asks Windows to connect them, as for any headset; whether AirPods then leave the iPhone was not tried.
+- **Connecting is the PC's doing, not the earbuds'.** Galaxy Buds move to the PC by themselves once they hold
+  the auto switch flag. AirPods do that only between Apple devices, through an Apple account. Here the PC asks
+  Windows to connect them, in three ways:
+  - **A card.** When your AirPods come out of their case or go into an ear near the PC, and say they are
+    connected to nothing, a card offers them with a Connect button.
+  - **By themselves, if you turn it on.** With "Connect AirPods when worn" on in the panel, AirPods that go
+    into an ear close to the PC and say they are connected to nothing are connected without the card. It is
+    off until you turn it on.
+  - **"Bring earbuds to this PC"** in the panel, at any time.
+
+  AirPods that say they are connected to something are left alone, playing or not: they may be in use on a
+  phone. AirPods that have just left the PC are not asked back until they were put away or silent for a while.
+  Whether AirPods that are connected to an iPhone come over when asked, whether the iPhone takes them back,
+  and whether "connected to nothing" is what they say while a non-Apple device has them, was not tried.
 - AirPods Max and Beats are drawn as a pair of AirPods, with their one level shown twice.
 
 If you have AirPods, please try it and open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) with

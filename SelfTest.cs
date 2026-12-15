@@ -110,6 +110,18 @@ internal static class SelfTest
         Check("ReadKey_AppleDeviceThatIsNoHeadset_IsLeftAlone",
             PodsEar.ReadKey("{0000111f-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&7306", "7&1fe5dbbf&0&A1B2C3D4E5F6_C00000000") is null);
 
+        // What a headset that is away is taken to say: in an ear, lid open, connected to nothing, close.
+        Check("Said_WornFreeAndClose_SaysAllThree",
+            PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 00")!.Value, -50) == (PodsEar.AWAY | PodsEar.IN_EAR | PodsEar.FREE | PodsEar.NEAR));
+        Check("Said_PlayingOnAnotherDeviceOrIdleThere_IsNotFree",
+            (PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 05")!.Value, -50) & PodsEar.FREE) == 0 && (PodsEar.Said(Pods("07 19 01 0E 20 0B 87 8F 03 00 04")!.Value, -50) & PodsEar.FREE) == 0);
+        Check("Said_InTheOpenCaseFarAway_SaysLidOpenOnly",
+            PodsEar.Said(Pods("07 19 01 0E 20 15 87 F6 51 00 00")!.Value, -75) == (PodsEar.AWAY | PodsEar.LID_OPEN | PodsEar.FREE)
+            && PodsEar.Said(Pods("07 19 01 0E 20 15 87 F6 59 00 00")!.Value, -75) == (PodsEar.AWAY | PodsEar.FREE));
+        Check("Rows_AppleHeadsetPaired_OffersTheSwitchForWearing",
+            Program.Rows(null, autostart: false, podsAuto: true).Single(row => row.Action == PanelAction.PodsAuto).On == true
+            && Program.Rows(null, autostart: false).All(row => row.Action != PanelAction.PodsAuto));
+
         // Whatever is paired with this computer: the look through Windows' registry must come back, with products that are numbers.
         Check("Paired_OnThisComputer_ComesBackWithProductNumbers", PodsEar.Paired().Values.All(product => product != 0));
 

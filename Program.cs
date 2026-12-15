@@ -107,7 +107,7 @@ internal static unsafe partial class Program
             _card.TakeChanged(_watcher.Take);
         };
         _watcher.Notify += _card.Notify;
-        _card.Accepted += _watcher.TakeHere;
+        _card.Accepted += _watcher.TakeOffered;
         _watcher.Start();
         // Asked after the watcher is running, so an unanswered question never delays auto switch.
         PostMessageW(_window, MSG_FIRST_RUN, 0, 0);
@@ -272,7 +272,8 @@ internal static unsafe partial class Program
     }
 
     /// <summary>The panel's rows in their current state.</summary>
-    private static PanelRow[] Rows() => Rows(_watcher?.Status, IsAutostartEnabled(), take: _watcher?.Take ?? TakeState.Unavailable);
+    private static PanelRow[] Rows() => Rows(_watcher?.Status, IsAutostartEnabled(), take: _watcher?.Take ?? TakeState.Unavailable,
+        podsAuto: _watcher?.HasPods == true ? BudsWatcher.PodsAuto : null);
 
     /// <summary>What a click on a setting's row sends: a switch turns over, a list takes the value picked.</summary>
     private static SettingMessage[] MessagesFor(BudsSetting setting, byte[] extended, int choice) =>
@@ -325,11 +326,13 @@ internal static unsafe partial class Program
     /// <summary>The panel's rows, which are also the keyboard menu's items; for another page, that menu's items alone.</summary>
     /// <param name="page">0, a <see cref="BudsSetting"/> PAGE value, or the page of one setting's values.</param>
     /// <param name="take">Where asking the earbuds over to this PC stands; the row is there while they are paired and not connected here.</param>
-    internal static PanelRow[] Rows(BudsStatus? status, bool autostart, int page = BudsSetting.PAGE_MAIN, TakeState take = TakeState.Unavailable) =>
+    /// <param name="podsAuto">Whether an Apple headset is asked over by itself when it is worn; null when none is paired, and the row is left out.</param>
+    internal static PanelRow[] Rows(BudsStatus? status, bool autostart, int page = BudsSetting.PAGE_MAIN, TakeState take = TakeState.Unavailable, bool? podsAuto = null) =>
         page != BudsSetting.PAGE_MAIN ? PageRows(status!, page) :
     [
         .. take == TakeState.Unavailable ? [] : (PanelRow[])[new(PanelAction.Take, TAKE_GLYPH,
             take switch { TakeState.Asking => Texts.Connecting, TakeState.NoAnswer => Texts.TakeAgain, _ => Texts.TakeEarbuds }, Enabled: take != TakeState.Asking)],
+        .. podsAuto is { } auto ? (PanelRow[])[new(PanelAction.PodsAuto, TAKE_GLYPH, Texts.PodsAuto, auto)] : [],
         // Offered only while the earbuds take the request. It belongs to them, so the app's own rows start a new group.
         .. status is { Settings.Heard: false }
             ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)] : [],
@@ -439,6 +442,10 @@ internal static unsafe partial class Program
                 break;
             case PanelAction.Autostart:
                 SetAutostart(!IsAutostartEnabled());
+                break;
+            case PanelAction.PodsAuto:
+                BudsWatcher.PodsAuto = !BudsWatcher.PodsAuto;
+                Log.Write($"asking AirPods over when they are worn: {(BudsWatcher.PodsAuto ? "on" : "off")}");
                 break;
             case PanelAction.Language:
                 Texts.Turkish = choice == 0;
