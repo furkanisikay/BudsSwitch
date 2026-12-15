@@ -46,9 +46,13 @@ also want to see the battery and change noise control from it.
 <p align="center">
   <img src="docs/images/panel-dark.png" width="300" alt="The tray panel with both earbuds charging in their case">
   &nbsp;&nbsp;
-  <img src="docs/images/card-connected-dark.png" width="300" alt="The card that appears when the earbuds connect">
+  <img src="docs/images/card-connected-dark.gif" width="300" alt="The card that appears when the earbuds connect: the earbuds settle and their battery levels fill">
   &nbsp;&nbsp;
-  <img src="docs/images/card-nearby-dark.png" width="300" alt="The card that offers to connect earbuds that turned up nearby">
+  <img src="docs/images/card-nearby-dark.gif" width="300" alt="The card that offers to connect earbuds that turned up nearby">
+</p>
+
+<p align="center">
+  <img src="docs/images/card-switched-dark.gif" width="300" alt="The strip that says the sound moved to this PC">
 </p>
 
 <p align="center">
@@ -329,7 +333,8 @@ the contrast ratios of the colors.
 
 `--render` helps when working on the interface: it saves a picture of a card, the panel or a settings page with
 sample earbuds, and sends nothing to real ones. The cards are excluded from screen capture, so this is also how
-the pictures in this file were made.
+the pictures in this file were made. The moving ones are one picture for every 33 ms of a card's first 1.3
+seconds, joined with ffmpeg.
 
 ```powershell
 dotnet run -c Debug -- --render settings dark english page 3 out.png

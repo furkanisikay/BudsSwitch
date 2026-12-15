@@ -47,9 +47,13 @@ oradan değiştirmek de gerekti; küçük bir tepsi uygulamasına böyle dönü�
 <p align="center">
   <img src="docs/images/panel-dark.png" width="300" alt="İki kulaklık kutuda şarj olurken tepsi panosu">
   &nbsp;&nbsp;
-  <img src="docs/images/card-connected-dark.png" width="300" alt="Kulaklık bağlanınca çıkan kart">
+  <img src="docs/images/card-connected-dark.gif" width="300" alt="Kulaklık bağlanınca çıkan kart: kulaklıklar yerine oturur, pil düzeyleri dolar">
   &nbsp;&nbsp;
-  <img src="docs/images/card-nearby-dark.png" width="300" alt="Yakında ortaya çıkan kulaklığı bağlamayı öneren kart">
+  <img src="docs/images/card-nearby-dark.gif" width="300" alt="Yakında ortaya çıkan kulaklığı bağlamayı öneren kart">
+</p>
+
+<p align="center">
+  <img src="docs/images/card-switched-dark.gif" width="300" alt="Sesin bu bilgisayara geçtiğini söyleyen şerit">
 </p>
 
 ## Durum
@@ -325,7 +329,8 @@ karşıtlık oranlarını sınar.
 
 `--render` arayüz üzerinde çalışırken işe yarar: bir kartın, panonun ya da bir ayar sayfasının resmini örnek bir
 kulaklıkla kaydeder, gerçek kulaklığa hiçbir şey göndermez. Kartlar ekran görüntüsüne girmez; bu dosyadaki
-resimler de böyle alındı.
+resimler de böyle alındı. Hareketli olanlar, kartın ilk 1,3 saniyesinin her 33 milisaniyesi için alınmış birer
+resmin ffmpeg ile birleştirilmiş halidir.
 
 ```powershell
 dotnet run -c Debug -- --render settings dark english page 3 out.png
