@@ -259,6 +259,10 @@ internal sealed class PodsEar
             if (!_failed) Log.Write($"could not listen for the headset's advertisement: {ex.Message}");
             _failed = true;
         }
+#else
+        // ponytail: nothing listens on Linux and macOS yet; a BlueZ scan that calls Hear is what is missing.
+        Expect(model);
+        Volatile.Write(ref _away, away);
 #endif
     }
 
