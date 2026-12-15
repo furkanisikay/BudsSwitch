@@ -164,14 +164,15 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
 - Every push to `main` runs `.github/workflows/ci.yml`. If `<Version>` in `BudsSwitch.csproj` names a version
   with no release yet, that same run publishes a public release. Change the version only in the commit that is
   meant to be released, and say so when asking for approval.
-- A release is the Windows program, the Linux `.deb` and `.tar.gz` when the Linux job passed, the macOS `.dmg`
-  when the macOS job passed and Apple notarized it, and `SHA256SUMS.txt`. Its text is the version's section of `CHANGELOG.md` followed by the download table; the run
+- A release is the Windows program, the Linux `.deb` and `.tar.gz`, the macOS `.dmg` once Apple notarized it,
+  and `SHA256SUMS.txt`; when the Linux or the macOS job failed, nothing is released. Its text is the version's section of `CHANGELOG.md` followed by the download table; the run
   fails when that section is missing, so write it in the commit that changes the version. Every run, on any
   branch, makes the same files and text as its `release` artifact: look at that before a release.
 - The macOS app is released only signed and notarized. The workflow signs it when the repository has the
   secrets `DEVELOPER_ID_P12`, `DEVELOPER_ID_P12_PASSWORD` (a Developer ID Application certificate), `NOTARY_KEY`,
   `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID` (an App Store Connect API key); without them the disk image has an ad
-  hoc signature, its artifact is named "not for release" and the release leaves it out.
+  hoc signature, its artifact is named "not for release" and the release leaves it out. A run that lacks a
+  promised file stops at "Assemble the release" and publishes nothing: re-run the failed jobs.
 - Tags and releases are made by the workflow. Force pushes and hand-made tags need the owner's explicit request.
 - The repository's local git identity is a GitHub noreply address. Commit from the command line with it, not
   through GitHub's web editor, which would publish the account's real address.

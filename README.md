@@ -153,11 +153,18 @@ two bytes of each with `owner-id`, and keeps and logs nothing of an advertisemen
 
 ## Code signing policy
 
-No release is code-signed yet. On 15 December 2026 the project applied to the
+The macOS app is signed and notarized from 1.2.0 on. The app and its disk image carry the maintainer's Developer
+ID certificate, `Developer ID Application: FURKAN ISIKAY (5486BAC22V)`, and the disk image has Apple's
+notarization ticket stapled to it. `codesign --display --verbose=2 BudsSwitch.app` names the certificate, and
+`spctl --assess --type open --context context:primary-signature --verbose=2 BudsSwitch-macos.dmg` answered
+"accepted, source=Notarized Developer ID" on GitHub's machine. Nobody has opened a downloaded copy on a Mac.
+
+The Windows program is not code-signed yet. On 15 December 2026 the project applied to the
 [SignPath Foundation](https://signpath.org)'s program for open source projects and has no answer so far. If it is
 accepted, the Windows program will be signed from the next release on: free code signing provided by
 [SignPath.io](https://signpath.io), certificate by SignPath Foundation. This section will say which releases are
-signed.
+signed. The Linux files are not signed; like every file of a release they are listed in `SHA256SUMS.txt` and
+carry a build attestation.
 
 - **Committers, reviewers and approvers:** [furkanisikay](https://github.com/furkanisikay), who owns this
   repository and is its only maintainer. Changes from anyone else arrive as pull requests and are reviewed before
@@ -206,9 +213,8 @@ signed.
 ## Linux and macOS
 
 **The Linux and macOS programs are experimental.** Everything above is about the Windows program, the only one
-that has been used with real earbuds. The Linux program is in each release from 1.2.0 on. The macOS app is in a
-release only when it is signed and Apple has notarized it; look for `BudsSwitch-macos.dmg` among the release's
-files. Nobody has tried either with real earbuds.
+that has been used with real earbuds. Both are in each release from 1.2.0 on, and the macOS app is signed and
+notarized by Apple. Nobody has tried either with real earbuds.
 
 To try it on Linux (64-bit Intel or AMD):
 
@@ -280,9 +286,10 @@ Windows program. What is different from Windows:
 - It is not one small file: it carries Avalonia and Skia, which do there what Windows itself does for the
   Windows program. Published on GitHub's machines it came to 28.9 MB in three files for Linux, and to a disk
   image of 20.9 MB for macOS, which holds the app for both kinds of Mac.
-- The macOS app is signed with a Developer ID certificate and notarized only in a release. Built anywhere else
-  (a fork, a pull request, your own Mac) its signature is an ad hoc one, and another Mac refuses to open it
-  until its owner allows that by hand.
+- The macOS app is signed with a Developer ID certificate and notarized only by this repository's own
+  workflow. Built anywhere else (a fork, a pull request from one, your own Mac) its signature is an ad hoc
+  one, and another Mac refuses to open it until its owner allows that by hand. The signed app, with the
+  hardened runtime on, was started on GitHub's machine the same three ways as the unsigned one.
 - On macOS the app has no icon in the Dock and no menu of its own at the top of the screen; everything is
   reached from its icon on the menu bar.
 

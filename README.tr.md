@@ -150,10 +150,18 @@ yayından bir şey saklamaz, günlüğe de yazmaz.
 
 ## Kod imzalama politikası (Code signing policy)
 
-Henüz hiçbir sürüm kod imzalı değil. Proje 15 Aralık 2026'da [SignPath Foundation](https://signpath.org)'ın açık
-kaynak projelere yönelik programına başvurdu, yanıt gelmedi. Başvuru kabul edilirse Windows programı sonraki
+macOS uygulaması 1.2.0'dan itibaren imzalı ve Apple'ın noter onayından geçmiş olarak yayınlanır. Uygulama ve
+disk görüntüsü bakımcının Developer ID sertifikasını taşır: `Developer ID Application: FURKAN ISIKAY (5486BAC22V)`.
+Apple'ın noter onayı disk görüntüsüne iliştirilmiştir. Sertifikayı `codesign --display --verbose=2 BudsSwitch.app`
+gösterir. `spctl --assess --type open --context context:primary-signature --verbose=2 BudsSwitch-macos.dmg` komutu
+GitHub'ın makinesinde "accepted, source=Notarized Developer ID" yanıtını verdi. İndirilmiş bir kopyayı Mac'te
+açan olmadı.
+
+Windows programı henüz kod imzalı değil. Proje 15 Aralık 2026'da [SignPath Foundation](https://signpath.org)'ın
+açık kaynak projelere yönelik programına başvurdu, yanıt gelmedi. Başvuru kabul edilirse Windows programı sonraki
 sürümden başlayarak imzalanacak: ücretsiz kod imzalamayı [SignPath.io](https://signpath.io) sağlar, sertifika
-SignPath Foundation'ındır. Hangi sürümlerin imzalı olduğu bu bölümde yazacak.
+SignPath Foundation'ındır. Hangi sürümlerin imzalı olduğu bu bölümde yazacak. Linux dosyaları imzalanmaz. Bir
+sürümün her dosyası gibi onlar da `SHA256SUMS.txt` içinde listelenir ve derleme kanıtı taşır.
 
 - **Kod yazan, inceleyen ve onaylayan:** bu deponun sahibi ve tek bakımcısı
   [furkanisikay](https://github.com/furkanisikay). Başkalarının değişiklikleri çekme isteğiyle gelir ve
@@ -202,9 +210,8 @@ SignPath Foundation'ındır. Hangi sürümlerin imzalı olduğu bu bölümde yaz
 ## Linux ve macOS
 
 **Linux ve macOS programları deneyseldir.** Yukarıda anlatılan her şey Windows programı içindir ve gerçek
-kulaklıkla kullanılmış tek program odur. Linux programı 1.2.0'dan itibaren her sürümde yer alır. macOS
-uygulaması bir sürüme yalnız imzalanıp Apple'ın noter onayını aldığında girer, sürümün dosyaları arasında
-`BudsSwitch-macos.dmg` var mı diye bak. İkisini de gerçek kulaklıkla deneyen olmadı.
+kulaklıkla kullanılmış tek program odur. İkisi de 1.2.0'dan itibaren her sürümde yer alır. macOS uygulaması
+imzalıdır ve Apple'ın noter onayından geçmiştir. İkisini de gerçek kulaklıkla deneyen olmadı.
 
 Linux'ta denemek için (64 bit Intel ya da AMD):
 
@@ -276,9 +283,10 @@ Windows'tan farkları:
 - Tek küçük dosya olmaz: Windows'un Windows programı için kendisinin yaptığı işleri orada Avalonia ve Skia
   yapar ve program onları yanında taşır. GitHub'ın makinelerinde yayınlandığında Linux için üç dosyada 28,9 MB
   tuttu. macOS için disk görüntüsü 20,9 MB tuttu ve içinde iki tür Mac için tek uygulama var.
-- macOS uygulaması yalnız bir sürümde Developer ID sertifikasıyla imzalanır ve noter onayı alır. Başka yerde
-  (bir çatalda, bir çekme isteğinde, kendi Mac'inde) derlenirse imzası geçicidir ve başka bir Mac, sahibi elle
-  izin verene kadar onu açmaz.
+- macOS uygulamasını yalnız bu deponun kendi iş akışı Developer ID sertifikasıyla imzalar ve noter onayına
+  gönderir. Başka yerde (bir çatalda, çataldan gelen bir çekme isteğinde, kendi Mac'inde) derlenirse imzası
+  geçicidir ve başka bir Mac, sahibi elle izin verene kadar onu açmaz. İmzalı uygulama, sıkılaştırılmış
+  çalışma zamanı açıkken GitHub'ın makinesinde imzasız olanla aynı üç biçimde başlatıldı.
 - macOS'te uygulamanın Dock'ta simgesi ve ekranın üstünde kendi menüsü yoktur. Her şeye menü çubuğundaki
   simgesinden ulaşılır.
 

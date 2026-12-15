@@ -75,7 +75,8 @@ jobs:
           - { name: Linux, os: ubuntu-latest, rid: linux-x64 }
           - { name: macOS, os: macos-latest, rid: osx-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # Apple's notary took 26 minutes of one run; the rest of the macOS job takes about four.
+    timeout-minutes: 75
     env:
       APP: portable/bin/Debug/net10.0/BudsSwitch.dll
       # Whether this repository holds what signs the macOS app and has Apple notarize it; a fork does not.
@@ -313,8 +314,8 @@ jobs:
 
   # Gathers what a release carries and writes its text, on every run. The release step below only
   # publishes what this job made, so a release's files and text can be looked at beforehand, as the
-  # "release" artifact of any run. The Linux program is experimental: when its job failed, the Windows
-  # program is released alone.
+  # "release" artifact of any run. When the Linux or the macOS job failed this job fails too, and
+  # nothing is released.
   assemble:
     name: Assemble the release
     needs: [build, portable]
@@ -323,6 +324,7 @@ jobs:
     timeout-minutes: 10
     env:
       VERSION: ${{ needs.build.outputs.version }}
+      MAC_SIGNING: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.NOTARY_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -344,6 +346,15 @@ jobs:
         with:
           name: BudsSwitch-macos
           path: release
+
+      # A release cannot be made a second time, so one that lacks a file the README promises stops
+      # here: run the failed job again, and this job and the release follow. The macOS app is asked
+      # for only where it is signed.
+      - name: Every promised file is there
+        run: |
+          test -f release/BudsSwitch-linux-x64.deb
+          test -f release/BudsSwitch-linux-x64.tar.gz
+          if [ "$MAC_SIGNING" = true ]; then test -f release/BudsSwitch-macos.dmg; fi
 
       - name: Write the checksums and the release text
         run: |

@@ -3,7 +3,7 @@
 What changed in each release, for someone who uses the program. The section of a version is also the
 text of its release on GitHub.
 
-## 1.2.0
+## 1.2.0 (2026-12-15)
 
 - **A Linux program, experimental.** The release has a `.deb` for Ubuntu and Debian and a `.tar.gz` for
   other distributions, both for 64-bit Intel and AMD computers. It was written for BlueZ and has run
@@ -13,8 +13,8 @@ text of its release on GitHub.
 - Every file of a release is listed in `SHA256SUMS.txt` and has a build attestation, not only the Windows program.
 - **A macOS app, experimental.** One app for Apple silicon and Intel Macs, in a disk image. It talks to the
   earbuds through macOS's own Bluetooth, and like the Linux program it has never met real Galaxy Buds: the
-  machines that build it have no Bluetooth. A release carries `BudsSwitch-macos.dmg` only when it is signed
-  and Apple has notarized it. [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac), a native port by
+  machines that build it have no Bluetooth. `BudsSwitch-macos.dmg` is signed with a Developer ID certificate
+  and notarized by Apple. [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac), a native port by
   onurakbas, has run on real earbuds and is the one to use on a Mac today.
 
 ## 1.1.0 (2026-12-11)
