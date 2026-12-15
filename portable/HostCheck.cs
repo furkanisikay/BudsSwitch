@@ -31,6 +31,14 @@ internal static unsafe partial class Program
         // With "bluetooth" the watcher asks the system's Bluetooth service to connect the earbuds and writes
         // to them. That is meant for checks/fake-bluez.py on a bus of its own, never for someone's real earbuds.
         // With "fake" as well, the stand-in is inside this program (FakeEarbuds.cs) and no system's Bluetooth is asked at all.
+        // With "pods" the stand-in is a pair of AirPods and the air around them (FakePods.cs).
+        FakePods? pods = args.Contains("pods") ? new FakePods() : null;
+        if (pods is not null)
+        {
+            CheckBluetooth = pods;
+            PodsEar.CheckPaired = new() { [FakePods.PODS] = FakePods.PRODUCT };
+            PodsEar.CheckListen = pods.Play;
+        }
         if (args.Contains("bluetooth") && args.Contains("fake")) CheckBluetooth = new FakeEarbuds();
         else if (args.Contains("bluetooth") && (Environment.GetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS") is not { Length: > 0 } bus
             || bus.Contains("system_bus_socket", StringComparison.Ordinal) || !OperatingSystem.IsLinux()))
@@ -294,7 +302,37 @@ internal static unsafe partial class Program
                 Check("MacBluetooth_WhatTheSystemDelivers_ReachesTheReader", step == 0);
             }
             if (args.Contains("bluetooth")) Earbuds();
+            if (pods is not null) Pods(pods);
             _tray.Dispose();
+        }
+
+        // With "pods": the watcher with a paired Apple headset, which it only hears.
+        void Pods(FakePods air)
+        {
+            bool Until(Func<bool> reached)
+            {
+                for (long until = Environment.TickCount64 + 20_000; Environment.TickCount64 < until && !reached();) DwmFlush();
+                return reached();
+            }
+
+            var events = new List<BudsEvent>();
+            _watcher!.Notify += (reason, _) => events.Add(reason);
+            _watcher.StatusChanged += () => _tray!.Update(_watcher.Status);
+            _watcher.Start();
+            Check("Watcher_PairedAirPodsAway_CanBeAskedOver", _watcher.Status is null && _watcher.Take == TakeState.Ready);
+            _watcher.TakeHere();
+            Check("Watcher_AirPodsConnected_ShowsThemBeforeTheyAreHeard", Until(() => _watcher.Status is { Name: FakePods.NAME, Model: FakePods.PRODUCT, BatteryLeft: null, Settings: null }));
+            Check("Watcher_AirPodsNotHeardYet_AnnouncesNothing", events.Count == 0);
+            // The stretch ends four seconds after the first advertisement; the louder of the two pairs is the user's.
+            Check("Watcher_TwoPairsHeard_ShowsTheLouderOnesLevels", Until(() => _watcher.Status is { BatteryLeft: 70, BatteryRight: 80,
+                PlaceLeft: BudsProperties.PLACE_IN_EAR, PlaceRight: BudsProperties.PLACE_IN_OPEN_CASE, Settings: { Heard: true, CaseBattery: 60, ChargingRight: true } }));
+            Check("Watcher_AirPodsHeard_AnnouncesTheConnectionOnce", events.SequenceEqual([BudsEvent.Connected]));
+            Check("Rows_AirPodsShown_OfferNoNoiseAndNoSettings", !Rows(_watcher.Status, autostart: false).Any(row => row.Action is PanelAction.Noise or PanelAction.OpenPage));
+            Check("Tray_AirPodsConnected_SaysSo", TrayIcon.GetIcons(Application.Current!)?.FirstOrDefault()?.ToolTipText == Texts.Tooltip(_watcher.Status));
+            Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
+            air.Drop();
+            Check("Watcher_AirPodsGone_ShowsNone", Until(() => _watcher.Status is null));
+            _watcher.Stop();
         }
 
         // With "bluetooth": the watcher against whatever answers as the system's Bluetooth service. Meant

@@ -129,6 +129,15 @@ jobs:
           grep -qx "smep FC0B00014304030400000B021EAFCC" "$RUNNER_TEMP/inside.txt"
           grep -qx "smep FC0600014400029B97CC" "$RUNNER_TEMP/inside.txt"
 
+      # A pair of AirPods and the air around them, played inside the program (portable/FakePods.cs): the
+      # watcher's way with a headset it only hears. Nothing of real AirPods, and nothing may be asked of them.
+      - name: Hear stand-in AirPods inside the program
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/with-airpods" pods | tee "$RUNNER_TEMP/pods.txt"
+          ! grep -q "channel asked" "$RUNNER_TEMP/pods.txt"
+
       # Once more with the system's own tray and windows, which is where macOS differed before.
       - name: Connect to stand-in earbuds inside the program, on the desktop
         if: runner.os == 'macOS'

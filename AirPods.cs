@@ -108,6 +108,18 @@ internal sealed class PodsEar
 
     public PodsEar(nint window) => _window = window;
 
+#if DEBUG
+    /// <summary>Stand-ins a check sets before the watcher starts: the paired Apple headsets in place of the registry's, and what plays the air when a stretch of listening begins.</summary>
+    internal static Dictionary<ulong, ushort>? CheckPaired;
+    internal static Action<PodsEar>? CheckListen;
+
+    /// <summary>An advertisement as a check's stand-in sends it, taken the way Windows' own would be.</summary>
+    internal void CheckHear(ReadOnlySpan<byte> data, ulong sender, int signal)
+    {
+        if (AirPodsAdvert.Read(data) is { } advert && Accept(advert, sender, signal)) PostMessageW(_window, MSG_HEARD, FIRST, 0);
+    }
+#endif
+
     /// <summary>
     /// The paired devices that name Apple as their maker, with the product number each gave Windows.
     /// Windows keeps both in the names of a device's keys; nothing goes over the air.
@@ -115,6 +127,9 @@ internal sealed class PodsEar
     // ponytail: Windows only. On Linux BlueZ has the same two numbers in a device's Modalias.
     public static Dictionary<ulong, ushort> Paired()
     {
+#if DEBUG
+        if (CheckPaired is not null) return new(CheckPaired);
+#endif
         var found = new Dictionary<ulong, ushort>();
 #if WINDOWS
         try
@@ -162,6 +177,14 @@ internal sealed class PodsEar
     /// <summary>Starts a stretch of listening for headsets of one model; does nothing while listening.</summary>
     public void Listen(ushort model)
     {
+#if DEBUG
+        if (CheckListen is { } play)
+        {
+            Expect(model);
+            play(this);
+            return;
+        }
+#endif
 #if WINDOWS
         if (_watcher is not null) return;
         Expect(model);

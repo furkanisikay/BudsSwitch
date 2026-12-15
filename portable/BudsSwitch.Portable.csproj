@@ -37,7 +37,7 @@
     <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' != 'Debug'">
-    <Compile Remove="HostCheck.cs;FakeEarbuds.cs" />
+    <Compile Remove="HostCheck.cs;FakeEarbuds.cs;FakePods.cs" />
   </ItemGroup>
 
   <ItemGroup>
