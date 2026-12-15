@@ -285,6 +285,14 @@ internal static unsafe partial class Program
             Texts.Turkish = !Texts.Turkish;
             _tray.Update(null);
             if (real) Wait(SETTLE_MS * 3);
+            // macOS's Bluetooth itself is never asked here: that needs the user's permission and a radio.
+            // This plays the system's part towards the library and reads what comes out (bs_check in mac/budsbt.m).
+            if (OperatingSystem.IsMacOS())
+            {
+                int step = MacBluetooth.SelfCheck();
+                Console.WriteLine($"macOS Bluetooth library: {(step == 0 ? "every step passed" : $"step {step} failed")}");
+                Check("MacBluetooth_WhatTheSystemDelivers_ReachesTheReader", step == 0);
+            }
             if (args.Contains("bluetooth")) Earbuds();
             _tray.Dispose();
         }

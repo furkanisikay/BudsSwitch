@@ -45,4 +45,19 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
   </ItemGroup>
 
+  <!-- macOS's Bluetooth is an Objective-C framework. mac/budsbt.m puts what MacBluetooth.cs needs of it behind
+       a few C functions; the system's clang builds it here for both kinds of Mac, and it lies beside the
+       program as libbudsbt.dylib. Only a Mac can build it, and only a Mac build has it. -->
+  <Target Name="BuildMacBluetooth" BeforeTargets="CoreCompile" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+          Inputs="mac/budsbt.m" Outputs="$(IntermediateOutputPath)libbudsbt.dylib">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="xcrun clang -fobjc-arc -O2 -Wall -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 -dynamiclib -framework Foundation -framework CoreBluetooth -framework IOBluetooth -install_name @rpath/libbudsbt.dylib -o &quot;$(IntermediateOutputPath)libbudsbt.dylib&quot; mac/budsbt.m" />
+  </Target>
+  <Target Name="CopyMacBluetoothToOutput" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Copy SourceFiles="$(IntermediateOutputPath)libbudsbt.dylib" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="CopyMacBluetoothToPublish" AfterTargets="Publish" Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Copy SourceFiles="$(IntermediateOutputPath)libbudsbt.dylib" DestinationFolder="$(PublishDir)" />
+  </Target>
+
 </Project>

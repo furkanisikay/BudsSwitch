@@ -64,7 +64,8 @@ jobs:
 
   # The Linux and macOS program (portable/): the same checks, and the windows opened for real in memory.
   # No runner has Bluetooth or earbuds: on Linux a stand-in for BlueZ and for the earbuds answers on a bus of
-  # its own (portable/checks/fake-bluez.py), on macOS nothing of Bluetooth runs at all.
+  # its own (portable/checks/fake-bluez.py). macOS's Bluetooth is a framework inside the program, with no bus
+  # to answer on: there the library that calls it is checked alone, and the program is started as an app.
   portable:
     name: Build and test (${{ matrix.name }})
     strategy:
@@ -77,6 +78,8 @@ jobs:
     timeout-minutes: 30
     env:
       APP: portable/bin/Debug/net10.0/BudsSwitch.dll
+      # Whether this repository holds what signs the macOS app and has Apple notarize it; a fork does not.
+      MAC_SIGNING: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.NOTARY_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -115,8 +118,8 @@ jobs:
           grep -qx "smep FC0600014400029B97CC" "$RUNNER_TEMP/fake-earbuds.txt"
 
       # The same earbuds played inside the program (portable/FakeEarbuds.cs). On macOS that is the only way:
-      # its Bluetooth is a framework the app would call, with no bus for a stand-in to answer on. It shows the
-      # watcher and what hangs on it there, and nothing of macOS's own Bluetooth, for which there is no code yet.
+      # its Bluetooth is a framework the app calls, with no bus for a stand-in to answer on. It shows the
+      # watcher and what hangs on it there, and nothing of macOS's own Bluetooth (portable/MacBluetooth.cs).
       - name: Connect to stand-in earbuds inside the program
         shell: bash
         run: |
@@ -164,12 +167,80 @@ jobs:
       # The checks ran as managed code; this shows that the native program starts, knows its version and
       # keeps running. Its log line alone is not enough: the first macOS build wrote it and then died
       # putting its menu on the menu bar.
-      # On macOS it also keeps a picture of the runner's own screen, to see the icon on the menu bar.
       - name: Start the published program
+        if: runner.os == 'Linux'
         run: |
           version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
           ls -l publish
-          bash portable/checks/starts.sh ./publish/BudsSwitch "$version" "$RUNNER_TEMP/pictures/menu-bar.png"
+          bash portable/checks/starts.sh ./publish/BudsSwitch "$version"
+
+      # macOS: the same program once more for Intel Macs, both put together into one app, and the app into a
+      # disk image. With the repository's secrets the app is signed with the Developer ID certificate and the
+      # image notarized by Apple; without them (a fork, a pull request) the signature is an ad hoc one and the
+      # image is not for release.
+      - name: Publish for Intel Macs
+        if: runner.os == 'macOS'
+        run: dotnet publish portable -c Release -r osx-x64 -o publish-x64
+
+      - name: Bring in the signing certificate
+        id: certificate
+        if: runner.os == 'macOS' && env.MAC_SIGNING == 'true'
+        env:
+          P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+        run: |
+          # A keychain of this run's own; it goes with the machine.
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          security create-keychain -p "" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "" "$keychain"
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')
+          [ -n "$identity" ] || { echo "the certificate in DEVELOPER_ID_P12 is not a Developer ID Application one"; exit 1; }
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+
+      - name: Make the app and its disk image
+        if: runner.os == 'macOS'
+        env:
+          SIGN_IDENTITY: ${{ steps.certificate.outputs.identity }}
+          NOTARY_KEY_PATH: ${{ env.MAC_SIGNING == 'true' && format('{0}/notary.p8', runner.temp) || '' }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
+          ls -l publish publish-x64
+          bash portable/packaging/make-mac.sh publish publish-x64 "$version" mac
+          rm -f "$RUNNER_TEMP/notary.p8"
+          find mac/BudsSwitch.app -type f | sort
+          ls -l mac
+          codesign --display --verbose=2 mac/BudsSwitch.app 2>&1 | grep -E "Identifier|Authority|Signature|flags|TeamIdentifier" || true
+
+      # The way someone would get it: out of the disk image, into a folder, started. It must log its start and
+      # what macOS said about Bluetooth, and still be running five seconds later. The line about Bluetooth
+      # shows that the library beside the program was found and that asking the system does not hang it; no
+      # build machine has a radio, so nothing more of Bluetooth can show here. Both halves are started, the
+      # Intel one through Rosetta, and a picture of the screen is kept, to see the icon on the menu bar.
+      - name: Start the app out of its disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -o pipefail
+          version=$(dotnet msbuild BudsSwitch.csproj -getProperty:Version)
+          hdiutil attach mac/BudsSwitch-macos.dmg -mountpoint "$RUNNER_TEMP/image" -nobrowse -readonly -quiet
+          ls -l "$RUNNER_TEMP/image"
+          cp -R "$RUNNER_TEMP/image/BudsSwitch.app" "$RUNNER_TEMP/BudsSwitch.app"
+          hdiutil detach "$RUNNER_TEMP/image" -quiet
+          program="$RUNNER_TEMP/BudsSwitch.app/Contents/MacOS/BudsSwitch"
+          bash portable/checks/starts.sh "$program" "$version" "$RUNNER_TEMP/pictures/menu-bar.png" | tee "$RUNNER_TEMP/start.txt"
+          grep "Bluetooth: macOS" "$RUNNER_TEMP/start.txt"
+          RUN_UNDER="arch -x86_64" bash portable/checks/starts.sh "$program" "$version" | tee "$RUNNER_TEMP/start-intel.txt"
+          grep "Bluetooth: macOS" "$RUNNER_TEMP/start-intel.txt"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -179,10 +250,9 @@ jobs:
           if-no-files-found: warn
 
       - name: Pack
+        if: runner.os == 'Linux'
         run: |
           cp portable/fonts/*-LICENSE.txt LICENSE publish/
-          # macOS leaves the debug symbols beside the program; nobody who runs it needs them.
-          rm -rf publish/*.dSYM
           tar -czf BudsSwitch-${{ matrix.rid }}.tar.gz -C publish .
 
       # The package for Ubuntu and Debian, tried the way someone would use it: on a system that has nothing
@@ -217,11 +287,20 @@ jobs:
             echo "removed without leaving a file of the package"'
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
         with:
           name: BudsSwitch-${{ matrix.rid }}
           path: |
             BudsSwitch-${{ matrix.rid }}.tar.gz
             BudsSwitch-${{ matrix.rid }}.deb
+          if-no-files-found: error
+
+      # Only an image Apple notarized carries the name the release looks for.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'macOS'
+        with:
+          name: BudsSwitch-macos${{ hashFiles('mac/notarized') == '' && '-not-for-release' || '' }}
+          path: mac/BudsSwitch-macos.dmg
           if-no-files-found: error
 
   # Gathers what a release carries and writes its text, on every run. The release step below only
@@ -244,11 +323,18 @@ jobs:
           name: BudsSwitch
           path: release
 
-      # Present only when the Linux job got through all of its checks; macOS has no say in it.
+      # Present only when the Linux job got through all of its checks.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with:
           name: BudsSwitch-linux-x64
+          path: release
+
+      # Present only when the macOS job got through all of its checks and Apple notarized the disk image.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: BudsSwitch-macos
           path: release
 
       - name: Write the checksums and the release text
@@ -267,10 +353,15 @@ jobs:
               echo "| Ubuntu and Debian, 64-bit Intel or AMD (experimental) | \`BudsSwitch-linux-x64.deb\` | \`sudo apt install ./BudsSwitch-linux-x64.deb\`, then BudsSwitch in the applications menu. |"
               echo "| Other Linux, 64-bit Intel or AMD (experimental) | \`BudsSwitch-linux-x64.tar.gz\` | Unpack it into a folder of its own and run \`./BudsSwitch\`. |"
             fi
+            if [ -f release/BudsSwitch-macos.dmg ]; then
+              echo "| macOS, Apple silicon and Intel (experimental) | \`BudsSwitch-macos.dmg\` | Open it and drag BudsSwitch onto Applications. Signed and notarized. |"
+            fi
             echo
-            echo "The files are not code-signed, so Windows may warn the first time you run the program: choose **More info**, then **Run anyway**. \`SHA256SUMS.txt\` lists every file's SHA-256. To check that GitHub built a file from this source:"
+            echo "The Windows and Linux files are not code-signed, so Windows may warn the first time you run the program: choose **More info**, then **Run anyway**. \`SHA256SUMS.txt\` lists every file's SHA-256. To check that GitHub built a file from this source:"
             echo
             echo "    gh attestation verify BudsSwitch.exe --repo $GITHUB_REPOSITORY"
+            echo
+            echo "[Code signing policy](https://github.com/$GITHUB_REPOSITORY#code-signing-policy)"
           } > notes.md
           cat notes.md
           grep -q . <(awk -v version="$VERSION" '$1 == "##" && $2 == version { on = 1; next } on && /^## / { exit } on' CHANGELOG.md) \

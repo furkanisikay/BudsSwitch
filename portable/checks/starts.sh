@@ -5,7 +5,8 @@
 #
 # usage: starts.sh <program> <version> [picture]
 # On Linux the program gets an X server and a window manager of its own. On macOS it runs on the
-# desktop it is given, and with a third argument a picture of that screen is saved while it runs.
+# desktop it is given, and with a third argument a picture of that screen is saved while it runs;
+# RUN_UNDER="arch -x86_64" starts the Intel half of a program made for both kinds of Mac.
 set -u
 program=$1
 version=$2
@@ -19,7 +20,7 @@ if [ "$(uname)" = Linux ]; then
 else
   log="$HOME/Library/Application Support/BudsSwitch/budsswitch.log"
   rm -f "$log"
-  "$program" 2> "$errors" &
+  ${RUN_UNDER:-} "$program" 2> "$errors" &
 fi
 
 started=

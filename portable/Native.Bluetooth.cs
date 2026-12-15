@@ -42,7 +42,7 @@ internal unsafe interface IBluetoothChannel
 
 /// <summary>
 /// The Bluetooth and socket calls BudsWatcher makes on Windows (BluetoothAPIs.h, Winsock), carried out
-/// by the system's own Bluetooth service: BlueZ on Linux (Bluez.cs); macOS has none yet
+/// by the system's own Bluetooth service: BlueZ on Linux (Bluez.cs), IOBluetooth on macOS
 /// (MacBluetooth.cs). BudsWatcher itself is the Windows program's source, unchanged.
 /// </summary>
 internal static unsafe partial class Native
