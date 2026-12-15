@@ -1,0 +1,262 @@
+using System.Globalization;
+#if WINDOWS
+using Microsoft.Win32;
+using Windows.Devices.Bluetooth.Advertisement;
+using Windows.Storage.Streams;
+#endif
+using static BudsSwitch.Native;
+
+namespace BudsSwitch;
+
+/// <summary>
+/// What AirPods and Beats say about themselves in the advertisement they broadcast for Apple devices
+/// nearby ("proximity pairing"). It is only read: nothing is sent, and the sixteen encrypted bytes at
+/// its end are left alone. The layout is the work of others, see "AirPods" in docs/PROTOCOL.md, and
+/// nothing here has met real AirPods. An advertisement does not say whose earbuds they are.
+/// </summary>
+/// <param name="Model">The product number, 0x200E for AirPods Pro; the same number the headset gives a computer it pairs with.</param>
+/// <param name="Left">Percent in steps of ten, null when the earbuds do not say. A headset in one piece (<see cref="OnePiece"/>) has its level here.</param>
+/// <param name="LidOpen">Null when the earbud that spoke is out of the case: what it says about the lid then is stale.</param>
+/// <param name="Connection">0 not connected, 4 idle, 5 music, 6 call, 7 ringing; other values have been seen and are not known.</param>
+internal readonly record struct AirPodsAdvert(ushort Model, int? Left, int? Right, int? Case,
+    bool ChargingLeft, bool ChargingRight, bool ChargingCase, bool InEarLeft, bool InEarRight,
+    bool InCaseLeft, bool InCaseRight, bool? LidOpen, byte Connection)
+{
+    public const ushort APPLE = 0x004C;
+    public const int LENGTH = 27;
+    public const byte KIND = 0x07, REST_LENGTH = 25;
+    /// <summary>Any other value in its place is a frame of another layout: AirPods 4 send one with 0x07 while they connect.</summary>
+    public const byte STATUS_FRAME = 0x01;
+    private const int MODEL_OFFSET = 3, STATUS_OFFSET = 5, PODS_OFFSET = 6, CASE_OFFSET = 7, LID_OFFSET = 8, CONNECTION_OFFSET = 10;
+    private const int THIS_IN_EAR = 1 << 1, BOTH_IN_CASE = 1 << 2, OTHER_IN_EAR = 1 << 3, ONE_IN_CASE = 1 << 4, LEFT_SPEAKS = 1 << 5, THIS_IN_CASE = 1 << 6;
+    private const int LID_CLOSED = 1 << 3;
+
+    /// <summary>Headsets with one battery: AirPods Max and the Beats that are not two separate earbuds.</summary>
+    public bool OnePiece => Model is 0x200A or 0x201F or 0x202D or 0x2003 or 0x2005 or 0x2006 or 0x200C or 0x200D or 0x2010 or 0x2017 or 0x2025
+        || (Model & 0xFF) == 0x09;
+
+    /// <summary>Reads the manufacturer part of an Apple advertisement (what follows the company id).</summary>
+    /// <returns>Null for any other advertisement of Apple's, and for the frames AirPods send that are not a status.</returns>
+    public static AirPodsAdvert? Read(ReadOnlySpan<byte> data)
+    {
+        if (data.Length != LENGTH || data[0] != KIND || data[1] != REST_LENGTH || data[2] != STATUS_FRAME) return null;
+
+        int status = data[STATUS_OFFSET];
+        // The earbud that speaks puts itself in the low half; which side it is changes when the other one takes over.
+        bool leftSpeaks = (status & LEFT_SPEAKS) != 0;
+        int speaker = data[PODS_OFFSET] & 0x0F, other = data[PODS_OFFSET] >> 4;
+        int flags = data[CASE_OFFSET] >> 4;
+        bool speakerCharging = (flags & 1) != 0, otherCharging = (flags & 2) != 0;
+
+        bool bothInCase = (status & BOTH_IN_CASE) != 0;
+        bool speakerInCase = (status & THIS_IN_CASE) != 0;
+        bool speakerCased = bothInCase || ((status & ONE_IN_CASE) != 0 && speakerInCase);
+        bool otherCased = bothInCase || ((status & ONE_IN_CASE) != 0 && !speakerInCase);
+        // In the case the two "in ear" bits change places.
+        bool speakerInEar = (status & (speakerInCase ? OTHER_IN_EAR : THIS_IN_EAR)) != 0 && !speakerCased;
+        bool otherInEar = (status & (speakerInCase ? THIS_IN_EAR : OTHER_IN_EAR)) != 0 && !otherCased;
+
+        return new AirPodsAdvert((ushort)(data[MODEL_OFFSET] | (data[MODEL_OFFSET + 1] << 8)),
+            Level(leftSpeaks ? speaker : other), Level(leftSpeaks ? other : speaker), Level(data[CASE_OFFSET] & 0x0F),
+            leftSpeaks ? speakerCharging : otherCharging, leftSpeaks ? otherCharging : speakerCharging, (flags & 4) != 0,
+            leftSpeaks ? speakerInEar : otherInEar, leftSpeaks ? otherInEar : speakerInEar,
+            leftSpeaks ? speakerCased : otherCased, leftSpeaks ? otherCased : speakerCased,
+            speakerInCase || bothInCase ? (data[LID_OFFSET] & LID_CLOSED) == 0 : null, data[CONNECTION_OFFSET]);
+    }
+
+    /// <summary>The advertisement as the status the windows draw. Its settings are marked as heard: there is nothing to set.</summary>
+    // ponytail: a headset in one piece is shown as two earbuds with the same level. Its own drawing when someone has one.
+    public BudsStatus ToStatus(string name) => new(name, Left, OnePiece ? Left : Right, null,
+        Place(InEarLeft, InCaseLeft), OnePiece ? Place(InEarLeft, InCaseLeft) : Place(InEarRight, InCaseRight), null,
+        new BudsSettings(null, OnePiece ? null : Case, ChargingLeft, OnePiece ? ChargingLeft : ChargingRight, !OnePiece && ChargingCase) { Heard = true })
+        { Model = Model };
+
+    private int Place(bool inEar, bool inCase) => inEar ? BudsProperties.PLACE_IN_EAR
+        : !inCase ? BudsProperties.PLACE_OUT : LidOpen == false ? BudsProperties.PLACE_IN_CASE : BudsProperties.PLACE_IN_OPEN_CASE;
+
+    // 11 to 14 have been seen and the programs that read them disagree on their meaning: not shown.
+    private static int? Level(int tenths) => tenths <= 10 ? tenths * 10 : null;
+}
+
+/// <summary>
+/// Knows which paired devices are Apple's headsets, and hears the advertisement of the one that is
+/// connected. The advertisement carries no name: one of the connected headset's model, heard close
+/// by, is taken to be its own. Someone else's pair of the same model on the same desk can be mistaken for it.
+/// </summary>
+internal sealed class PodsEar
+{
+    /// <summary>Posted to the window when an advertisement was taken (wParam 0, see <see cref="Take"/>) and when Windows ends the listening (wParam 1).</summary>
+    public const uint MSG_HEARD = WM_APP + 6;
+    private const nint HEARD = 0, ENDED = 1;
+    // Not measured with AirPods: the signal Galaxy Buds had on the same desk, see Nearby.
+    private const short MIN_SIGNAL_DBM = -80;
+    // Within this time another sender must be this much louder to be believed instead.
+    private const long SAME_SENDER_MS = 30_000;
+    private const int LOUDER_DB = 10;
+    private const string APPLE_KEY = "_VID&0001004C_PID&";
+
+    private readonly nint _window;
+    private readonly Lock _gate = new();
+    private AirPodsAdvert? _heard;
+    private ulong _sender;
+    private long _senderAt;
+    private int _senderSignal;
+    private int _model;
+#if WINDOWS
+    private BluetoothLEAdvertisementWatcher? _watcher;
+#endif
+
+    public PodsEar(nint window) => _window = window;
+
+    public bool Listening =>
+#if WINDOWS
+        _watcher is not null;
+#else
+        false;
+#endif
+
+    /// <summary>
+    /// The paired devices that name Apple as their maker, with the product number each gave Windows.
+    /// Windows keeps both in the names of a device's keys; nothing goes over the air.
+    /// </summary>
+    // ponytail: Windows only. On Linux BlueZ has the same two numbers in a device's Modalias.
+    public static Dictionary<ulong, ushort> Paired()
+    {
+        var found = new Dictionary<ulong, ushort>();
+#if WINDOWS
+        try
+        {
+            using RegistryKey? devices = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\BTHENUM");
+            foreach (string service in devices?.GetSubKeyNames() ?? [])
+            {
+                if (!service.Contains(APPLE_KEY, StringComparison.OrdinalIgnoreCase)) continue;
+                using RegistryKey? instances = devices!.OpenSubKey(service);
+                foreach (string instance in instances?.GetSubKeyNames() ?? [])
+                    if (ReadKey(service, instance) is var (address, product)) found[address] = product;
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Write($"could not look for paired Apple headsets: {ex.Message}");
+        }
+#endif
+        return found;
+    }
+
+    /// <summary>
+    /// Reads the two key names Windows gives a service of a paired device, as seen for Galaxy Buds on 12-15:
+    /// "{0000110b-0000-1000-8000-00805f9b34fb}_VID&amp;00010075_PID&amp;a013" and "7&amp;1fe5dbbf&amp;0&amp;AABBCCDDEEFF_C00000000".
+    /// </summary>
+    /// <returns>The device's address and product number when the maker is Apple (0001 004C), else null.</returns>
+    internal static (ulong Address, ushort Product)? ReadKey(string service, string instance)
+    {
+        int at = service.IndexOf(APPLE_KEY, StringComparison.OrdinalIgnoreCase);
+        int end = instance.LastIndexOf('_');
+        return at >= 0 && service.Length >= at + APPLE_KEY.Length + 4 && end >= 12
+            && ushort.TryParse(service.AsSpan(at + APPLE_KEY.Length, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort product)
+            && ulong.TryParse(instance.AsSpan(end - 12, 12), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong address)
+            ? (address, product) : null;
+    }
+
+    /// <summary>Sets the model whose advertisements are believed.</summary>
+    internal void Expect(ushort model) => Volatile.Write(ref _model, model);
+
+    /// <summary>Starts listening for headsets of one model; does nothing while listening.</summary>
+    public void Listen(ushort model)
+    {
+        Expect(model);
+#if WINDOWS
+        if (_watcher is not null) return;
+        try
+        {
+            var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Passive };
+            // Windows matches the data as a prefix, so of all that Apple devices broadcast only this kind wakes the app.
+            using var kind = new DataWriter();
+            kind.WriteBytes([AirPodsAdvert.KIND, AirPodsAdvert.REST_LENGTH, AirPodsAdvert.STATUS_FRAME]);
+            watcher.AdvertisementFilter.Advertisement.ManufacturerData.Add(new BluetoothLEManufacturerData(AirPodsAdvert.APPLE, kind.DetachBuffer()));
+            watcher.Received += OnReceived;
+            watcher.Stopped += OnStopped;
+            watcher.Start();
+            _watcher = watcher;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"could not listen for the headset's advertisement: {ex.Message}");
+        }
+#endif
+    }
+
+    public void Stop()
+    {
+#if WINDOWS
+        if (_watcher is not { } watcher) return;
+        _watcher = null;
+        watcher.Received -= OnReceived;
+        watcher.Stopped -= OnStopped;
+        try { watcher.Stop(); }
+        catch (Exception ex) { Log.Write($"listening did not stop cleanly: {ex.Message}"); }
+#endif
+    }
+
+    /// <summary>Handles <see cref="MSG_HEARD"/> on the window's thread.</summary>
+    /// <returns>The advertisement that was taken since the last call, or null.</returns>
+    public AirPodsAdvert? Take(nint what)
+    {
+#if WINDOWS
+        if (what == ENDED)
+        {
+            if (_watcher?.Status != BluetoothLEAdvertisementWatcherStatus.Started) _watcher = null;
+            return null;
+        }
+#endif
+        lock (_gate)
+        {
+            AirPodsAdvert? heard = _heard;
+            _heard = null;
+            return heard;
+        }
+    }
+
+    /// <summary>
+    /// Whether an advertisement is believed to come from the connected headset: its model, close
+    /// enough, and not a second sender that is no louder than the one believed a moment ago.
+    /// </summary>
+    internal bool Accept(AirPodsAdvert advert, ulong sender, int signal, long now)
+    {
+        if (advert.Model != Volatile.Read(ref _model) || signal < MIN_SIGNAL_DBM) return false;
+        lock (_gate)
+        {
+            if (_sender != 0 && sender != _sender && now - _senderAt <= SAME_SENDER_MS && signal < _senderSignal + LOUDER_DB) return false;
+            (_sender, _senderAt, _senderSignal, _heard) = (sender, now, signal, advert);
+            return true;
+        }
+    }
+
+#if WINDOWS
+    // Called on a thread of Windows' own; an exception here would end the process.
+    private void OnReceived(BluetoothLEAdvertisementWatcher sender, BluetoothLEAdvertisementReceivedEventArgs e)
+    {
+        try
+        {
+            foreach (BluetoothLEManufacturerData part in e.Advertisement.ManufacturerData)
+            {
+                if (part.CompanyId != AirPodsAdvert.APPLE || part.Data.Length != AirPodsAdvert.LENGTH) continue;
+                byte[] data = new byte[AirPodsAdvert.LENGTH];
+                using (DataReader reader = DataReader.FromBuffer(part.Data)) reader.ReadBytes(data);
+                if (AirPodsAdvert.Read(data) is { } advert && Accept(advert, e.BluetoothAddress, e.RawSignalStrengthInDBm, Environment.TickCount64))
+                    PostMessageW(_window, MSG_HEARD, HEARD, 0);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"ERROR (headset advertisement): {ex.Message}");
+        }
+    }
+
+    private void OnStopped(BluetoothLEAdvertisementWatcher sender, BluetoothLEAdvertisementWatcherStoppedEventArgs e)
+    {
+        Log.Write($"listening for the headset's advertisement ended: {e.Error}");
+        PostMessageW(_window, MSG_HEARD, ENDED, 0);
+    }
+#endif
+}

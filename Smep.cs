@@ -125,6 +125,9 @@ internal sealed record BudsSettings(byte[]? Confirmed = null, int? CaseBattery =
 {
     public const int FIT_LOOSE = 0, FIT_GOOD = 1;
 
+    /// <summary>Read from an advertisement (see <see cref="AirPodsAdvert"/>): these earbuds are only heard, there is nothing to ask of them or to set.</summary>
+    public bool Heard { get; init; }
+
     /// <summary>The settings sent from here that the earbuds have not answered yet, oldest first.</summary>
     public SettingMessage[] Pending { get; init; } = [];
 

@@ -141,6 +141,8 @@ earbuds read. Everything else is refused in code (`SettingsChannel.MaySend`). Th
 reset, a restart, pairing mode, a firmware update or any debug command, and it starts the search sound only when
 both earbuds have said they are not in an ear.
 
+To AirPods it sends nothing at all: see [AirPods](#airpods).
+
 ## Privacy
 
 The app has no network code; it talks to Windows and, over Bluetooth, to the earbuds. Its log is a local text
@@ -154,6 +156,12 @@ Two small files sit next to the log: `account` and `owner-id`, each a two-byte n
 phone connected alongside (see Known limits). While paired earbuds are not connected, the app has Windows listen
 for the advertisement Galaxy Buds broadcast. Other people's earbuds nearby send the same kind; the app compares
 two bytes of each with `owner-id`, and keeps and logs nothing of an advertisement, its own earbuds' included.
+
+For AirPods the app reads, in the registry, which paired devices name Apple as their maker; that goes over no
+radio. While one of them is connected it has Windows listen for the broadcast AirPods make, twenty seconds
+every two minutes. Everyone's AirPods nearby make that broadcast. The app looks at the model and the signal
+strength of each, keeps the levels of the one it believes to be yours until the next one, logs those levels
+when they change, and does not read the encrypted part. Nothing of another pair is kept or logged.
 
 ## Code signing policy
 
@@ -213,6 +221,32 @@ carry a build attestation.
 - Sliders are clicked or stepped with the arrow keys; they cannot be dragged.
 - Colors for high contrast themes were checked on rendered pictures, not with a contrast theme switched on.
 - Renaming the earbuds, game mode, 360 audio and head tracking are not offered.
+
+## AirPods
+
+**Experimental, and never tried with real AirPods:** none were at hand. This part is written after what other
+people found out and published, and it runs on Windows only.
+
+When AirPods or Beats that are paired with the PC connect to it, BudsSwitch shows its connect card and, in the
+panel, the levels of both earbuds and of the case, which of them is charging and whether an earbud is in an ear.
+It sends them nothing. The numbers come from the short broadcast AirPods make for Apple devices nearby, so:
+
+- **Levels come in steps of 10%,** and the case's is not in every broadcast.
+- **It can show someone else's AirPods.** The broadcast does not say whose earbuds they are. BudsSwitch
+  listens only while your own are connected and believes the nearest pair of the same model; another pair of
+  that model on the same desk can be mistaken for yours.
+- **No noise control and no settings.** AirPods take those on a kind of Bluetooth channel that Windows gives
+  to drivers only. The programs that offer them on Windows install a driver that needs Windows' test mode;
+  BudsSwitch does not. Switch modes on the earbuds themselves.
+- **No auto switch.** AirPods move between Apple devices through an Apple account. "Bring earbuds to this PC"
+  asks Windows to connect them, as for any headset; whether AirPods then leave the iPhone was not tried.
+- AirPods Max and Beats are drawn as a pair of AirPods, with their one level shown twice.
+
+If you have AirPods, please try it and open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) with
+the model, what the panel showed and what the iPhone showed at the same moment. [docs/PROTOCOL.md](docs/PROTOCOL.md)
+has the layout of the broadcast and where each part of it was read. On a Mac AirPods need none of this, and on
+Linux this program does not listen for them yet; [LibrePods](https://github.com/librepods-org/librepods) does
+far more there.
 
 ## Linux and macOS
 
@@ -371,8 +405,15 @@ On macOS, the order of the IOBluetooth calls that open a channel, and two things
 there, come from [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac) by onurakbas, a port of this
 program to a native menu bar app that has run on real earbuds. If you have a Mac, that is the one to use today.
 
-Samsung and Galaxy Buds are trademarks of Samsung Electronics. This project is not affiliated with or endorsed by
-Samsung. It talks to your earbuds in ways their maker does not support; use it at your own risk.
+What AirPods broadcast and how to read it comes from [furiousMAC/continuity](https://github.com/furiousMAC/continuity),
+[CAPod](https://github.com/d4rken-org/capod), [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop),
+[OpenPods](https://github.com/adolfintel/OpenPods) and [LibrePods](https://github.com/librepods-org/librepods).
+They were read, and no code was taken from them; the advertisements in the self-test are ones CAPod's authors
+captured.
+
+Samsung and Galaxy Buds are trademarks of Samsung Electronics; AirPods and Beats are trademarks of Apple Inc.
+This project is not affiliated with or endorsed by either. It talks to Galaxy Buds in ways their maker does not
+support; use it at your own risk.
 
 ## License
 

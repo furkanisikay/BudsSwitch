@@ -198,6 +198,10 @@ internal static unsafe partial class Program
                 _watcher!.OnHeard(wParam);
                 return 0;
 
+            case PodsEar.MSG_HEARD:
+                _watcher!.OnPodsHeard(wParam);
+                return 0;
+
             case WM_TIMER:
                 _watcher!.OnTimer((nuint)wParam);
                 return 0;
@@ -327,11 +331,11 @@ internal static unsafe partial class Program
         .. take == TakeState.Unavailable ? [] : (PanelRow[])[new(PanelAction.Take, TAKE_GLYPH,
             take switch { TakeState.Asking => Texts.Connecting, TakeState.NoAnswer => Texts.TakeAgain, _ => Texts.TakeEarbuds }, Enabled: take != TakeState.Asking)],
         // Offered only while the earbuds take the request. It belongs to them, so the app's own rows start a new group.
-        .. status is { Settings: not null }
+        .. status is { Settings.Heard: false }
             ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)] : [],
         .. BudsSetting.Knows(status?.Settings?.Extended)
             ? (PanelRow[])[new(PanelAction.OpenPage, EARBUD_SETTINGS_GLYPH, Texts.EarbudSettings, Id: BudsSetting.PAGE_EARBUDS)] : [],
-        new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings: not null } || take != TakeState.Unavailable),
+        new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings.Heard: false } || take != TakeState.Unavailable),
         new(PanelAction.BluetoothSettings, "", Texts.BluetoothSettings, OpensElsewhere: true),
         new(PanelAction.Autostart, "", Texts.StartWithWindows, autostart, StartsGroup: true),
         new(PanelAction.Language, "", Texts.Language, Choices: Texts.LanguageNames, Selected: Texts.Turkish ? 0 : 1),

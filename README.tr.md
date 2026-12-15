@@ -137,6 +137,8 @@ kodda reddedilir (`SettingsChannel.MaySend`). Uygulama fabrika ayarına döndür
 modu, yazılım güncelleme ve hata ayıklama komutlarını hiçbir zaman göndermez; arama sesini yalnız iki kulaklık da
 kulakta olmadığını bildirmişse başlatır.
 
+AirPods'a hiçbir şey göndermez, [AirPods](#airpods) bölümüne bak.
+
 ## Gizlilik
 
 Uygulamada ağ kodu yok; yalnız Windows'la ve Bluetooth üzerinden kulaklıkla konuşur. Günlüğü bilgisayardaki bir
@@ -151,6 +153,13 @@ için gösterdiği iki baytlık bir sayıdır (Bilinen sınırlar'a bak). Eşle�
 Windows'a Galaxy Buds'ın yaydığı yayını dinletir. Yakındaki başkalarının kulaklıkları da aynı türden yayın yapar;
 uygulama her yayının iki baytını `owner-id` ile karşılaştırır ve kendi kulaklığınınki de içinde olmak üzere hiçbir
 yayından bir şey saklamaz, günlüğe de yazmaz.
+
+AirPods için uygulama, eşleşmiş cihazlardan hangilerinin üreticisinin Apple olduğunu kayıt defterinden okur. Bu
+iş sırasında havaya hiçbir şey çıkmaz. Bu cihazlardan biri bağlıyken Windows'a AirPods'un yaptığı yayını dinletir:
+iki dakikada bir, yirmi saniye boyunca. Yakındaki herkesin AirPods'u bu yayını yapar. Uygulama her yayının
+modeline ve sinyal gücüne bakar, seninki saydığının pil düzeylerini bir sonraki yayına kadar tutar ve düzeyler
+değiştiğinde günlüğe yazar. Yayının şifreli kısmını okumaz. Başka bir çiftten hiçbir şey saklamaz ve günlüğe
+yazmaz.
 
 ## Kod imzalama politikası (Code signing policy)
 
@@ -210,6 +219,34 @@ sürümün her dosyası gibi onlar da `SHA256SUMS.txt` içinde listelenir ve der
 - Kaydırıcılar tıklanır ya da ok tuşlarıyla adım adım gider; tutup sürüklenmez.
 - Yüksek karşıtlık temalarının renkleri çizilen resimlerde denetlendi, tema açıkken ekranda denenmedi.
 - Kulaklığı yeniden adlandırma, oyun modu, 360 ses ve baş takibi yok.
+
+## AirPods
+
+**Deneysel, gerçek AirPods ile hiç denenmedi:** elimizde AirPods yoktu. Bu bölüm başkalarının bulup
+yayınladıklarına bakılarak yazıldı ve yalnız Windows'ta çalışır.
+
+Bilgisayarla eşleşmiş AirPods ya da Beats bağlandığında BudsSwitch bağlandı kartını gösterir. Panoda iki
+kulaklığın ve kutunun pil düzeyi, hangisinin şarj olduğu ve kulaklığın takılı olup olmadığı görünür. Program
+kulaklığa hiçbir şey göndermez. Sayılar, AirPods'un yakındaki Apple cihazları için yaptığı kısa yayından okunur.
+Bunun sonuçları:
+
+- **Pil düzeyi %10 adımlarla gelir.** Kutunun düzeyi her yayında bulunmaz.
+- **Başkasının AirPods'unu gösterebilir.** Yayın kulaklığın kime ait olduğunu söylemez. BudsSwitch yalnız senin
+  kulaklığın bağlıyken dinler ve aynı modelden en yakındaki çifte inanır. Aynı masadaki aynı model bir çift
+  seninkiyle karışabilir.
+- **Gürültü kontrolü ve ayarlar yok.** AirPods bunları Windows'un yalnız sürücülere açtığı bir Bluetooth
+  kanalından alır. Windows'ta bunları sunan programlar, Windows'un test kipini isteyen bir sürücü kurar.
+  BudsSwitch sürücü kurmaz. Modu kulaklığın sapından değiştirirsin.
+- **Otomatik geçiş yok.** AirPods Apple cihazları arasında Apple hesabı üzerinden geçer. "Kulaklığı bu
+  bilgisayara al" her kulaklıkta olduğu gibi Windows'tan bağlanmasını ister. AirPods'un bu durumda iPhone'dan
+  ayrılıp ayrılmadığı denenmedi.
+- AirPods Max ve Beats bir çift AirPods olarak çizilir, tek pil düzeyi iki tarafta da gösterilir.
+
+AirPods'un varsa dene ve bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç: model, panonun
+gösterdiği ve aynı anda iPhone'un gösterdiği. Yayının yapısı ve her parçasının nereden okunduğu
+[docs/PROTOCOL.md](docs/PROTOCOL.md) içinde. Mac'te AirPods'un bunlara ihtiyacı yok. Linux'ta bu program
+AirPods'u henüz dinlemiyor, orada [LibrePods](https://github.com/librepods-org/librepods) çok daha fazlasını
+yapıyor.
 
 ## Linux ve macOS
 
@@ -368,8 +405,15 @@ macOS'ta kanalı açan IOBluetooth çağrılarının sırası ve o çatının or
 [BudsSwitchMac](https://github.com/onurakbas/BudsSwitchMac) çalışmasından geliyor. O, bu programın menü çubuğu
 uygulaması olarak yeniden yazılmış hali ve gerçek kulaklıkla çalıştı. Mac'in varsa bugün kullanılacak olan o.
 
-Samsung ve Galaxy Buds, Samsung Electronics'in markalarıdır. Bu proje Samsung ile bağlantılı değildir ve Samsung
-tarafından desteklenmez. Kulaklığınla, üreticisinin desteklemediği yollarla konuşur; kullanım riski sana aittir.
+AirPods'un ne yayınladığı ve nasıl okunduğu şu çalışmalardan geliyor:
+[furiousMAC/continuity](https://github.com/furiousMAC/continuity), [CAPod](https://github.com/d4rken-org/capod),
+[AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop), [OpenPods](https://github.com/adolfintel/OpenPods)
+ve [LibrePods](https://github.com/librepods-org/librepods). Bunlar okundu, hiçbirinden kod alınmadı. Kendi
+testlerimizdeki yayınlar, CAPod yazarlarının gerçek kulaklıklardan yakaladıklarıdır.
+
+Samsung ve Galaxy Buds, Samsung Electronics'in markalarıdır. AirPods ve Beats, Apple Inc.'in markalarıdır. Bu
+proje ikisiyle de bağlantılı değildir ve ikisi tarafından da desteklenmez. Galaxy Buds ile üreticisinin
+desteklemediği yollarla konuşur; kullanım riski sana aittir.
 
 ## Lisans
 

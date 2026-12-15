@@ -20,7 +20,11 @@ internal enum TakeState { Unavailable, Ready, Asking, NoAnswer }
 /// <summary>What is known about the connected earbuds; values are null until the earbuds report them.</summary>
 /// <param name="PlaceLeft">Where the left earbud is, a <see cref="BudsProperties"/> PLACE value.</param>
 internal sealed record BudsStatus(string Name, int? BatteryLeft, int? BatteryRight, bool? OwnsAudio,
-    int? PlaceLeft = null, int? PlaceRight = null, NoiseControl? Noise = null, BudsSettings? Settings = null);
+    int? PlaceLeft = null, int? PlaceRight = null, NoiseControl? Noise = null, BudsSettings? Settings = null)
+{
+    /// <summary>The product number of an Apple headset, by which it is drawn; 0 for Galaxy Buds.</summary>
+    public ushort Model { get; init; }
+}
 
 /// <summary>
 /// Waits for paired Galaxy Buds to connect to this PC, enables auto switch for it whenever a connection does
@@ -35,7 +39,12 @@ internal sealed unsafe class BudsWatcher
     /// <summary>From the settings thread: what the session knows of the earbuds' settings has changed.</summary>
     public const uint MSG_SETTINGS = WM_APP + 4;
 
-    public const nuint CONNECT_TIMER = 10, RESYNC_TIMER = 11, ANSWER_TIMER = 12, TAKE_TIMER = 13;
+    public const nuint CONNECT_TIMER = 10, RESYNC_TIMER = 11, ANSWER_TIMER = 12, TAKE_TIMER = 13, PODS_TIMER = 14;
+    // An Apple headset is listened for this long, then left alone this long: scanning shares the radio with
+    // the sound that is playing. Neither time was measured with AirPods.
+    private const uint PODS_LISTEN_MS = 20_000, PODS_PAUSE_MS = 120_000;
+    // Levels nobody has confirmed for this long are no longer shown.
+    private const long PODS_STALE_MS = 600_000;
     // On 12-11 the link came up within 5 seconds of each of 8 requests, and the channel opened about 2 seconds later.
     private const uint TAKE_TIMEOUT_MS = 15_000;
     // On 12-10 each of 32 answers came within the second after its message, the second copy of one within two.
@@ -66,6 +75,9 @@ internal sealed unsafe class BudsWatcher
         /// <summary>Set once the user has been told that a battery is low; one warning per connection.</summary>
         public bool LowKnown;
         public long OpenedAt;
+        /// <summary>The product number of an Apple headset, which is only heard (see <see cref="PodsEar"/>) and has no channel; 0 for Galaxy Buds.</summary>
+        public ushort Model;
+        public long HeardAt;
         /// <summary>Closed by whichever thread swaps it for INVALID_SOCKET first.</summary>
         public nint Socket = INVALID_SOCKET;
         /// <summary>The settings channel; stays INVALID_SOCKET when another program has it.</summary>
@@ -124,7 +136,10 @@ internal sealed unsafe class BudsWatcher
 
     private readonly nint _window;
     private readonly Nearby _nearby;
+    private readonly PodsEar _pods;
     private readonly Dictionary<ulong, string> _candidates = [];
+    /// <summary>The candidates that are Apple headsets, with their product numbers.</summary>
+    private Dictionary<ulong, ushort> _apple = [];
     private nint _radio, _radioNotification, _arrivalNotification;
     private ushort _hostTail;
     private Session? _session;
@@ -155,6 +170,7 @@ internal sealed unsafe class BudsWatcher
     {
         _window = window;
         _nearby = new Nearby(window);
+        _pods = new PodsEar(window);
     }
 
     public void Start()
@@ -219,8 +235,10 @@ internal sealed unsafe class BudsWatcher
         KillTimer(_window, CONNECT_TIMER);
         KillTimer(_window, RESYNC_TIMER);
         KillTimer(_window, ANSWER_TIMER);
+        KillTimer(_window, PODS_TIMER);
         if (_session is { } session) CloseSocket(session);
         _nearby.Stop();
+        _pods.Stop();
         CloseRadio("exit");
         if (_arrivalNotification != 0) UnregisterDeviceNotification(_arrivalNotification);
         _arrivalNotification = 0;
@@ -234,6 +252,12 @@ internal sealed unsafe class BudsWatcher
             SetStatus(null);
             ListenWhileAway();
             return;
+        }
+        if (_session is { Model: not 0 } pods)
+        {
+            // No channel ends when an Apple headset goes without a word, after sleep for one.
+            if (!IsConnected(pods.Address)) EndPods();
+            else if (!_pods.Listening) ListenForPods(pods);
         }
         // A session that is running or about to be retried already covers the connection.
         if (_session is not null || _pendingAddress != 0) return;
@@ -307,6 +331,20 @@ internal sealed unsafe class BudsWatcher
             if (expired == known) return;
             Log.Write($"{session.Name}: settings message {string.Join(", ", known!.Pending.Select(sent => sent.Message))} not answered");
             if (Status is { } shown) SetStatus(shown with { Settings = expired });
+        }
+        else if (id == PODS_TIMER && _session is { Model: not 0 } pods)
+        {
+            if (!_pods.Listening)
+            {
+                ListenForPods(pods);
+                return;
+            }
+            // Nothing heard: in the closed case and out of reach a headset is silent.
+            _pods.Stop();
+            BudsStatus bare = new(pods.Name, null, null, null) { Model = pods.Model };
+            if (Environment.TickCount64 - pods.HeardAt > PODS_STALE_MS) SetStatus(bare);
+            Tell(pods, Status ?? bare, settled: true, switchedHere: false);
+            SetTimer(_window, PODS_TIMER, PODS_PAUSE_MS, 0);
         }
         else if (id == CONNECT_TIMER)
         {
@@ -399,22 +437,7 @@ internal sealed unsafe class BudsWatcher
                 SetStatus(status);
                 // The search sound is loud; it ends the moment an earbud goes into an ear.
                 if (status.Settings is { Finding: true } && !MayRing(status)) SendSetting(SettingsChannel.MSG_FIND_STOP, []);
-                bool batteriesKnown = status is { BatteryLeft: not null, BatteryRight: not null };
-                bool low = status.BatteryLeft < Scene.CRITICAL_BATTERY_PERCENT || status.BatteryRight < Scene.CRITICAL_BATTERY_PERCENT;
-                if (session.Announce && (batteriesKnown || (flags & FLAG_SETTLED) != 0))
-                {
-                    session.Announce = false;
-                    // The connect card says so itself when a battery is low.
-                    session.LowKnown = low;
-                    Notify?.Invoke(BudsEvent.Connected, status);
-                }
-                if ((flags & FLAG_SWITCHED_HERE) != 0) Notify?.Invoke(BudsEvent.SwitchedToThisPc, status);
-                if (low && !session.LowKnown && !session.Announce)
-                {
-                    session.LowKnown = true;
-                    Log.Write($"{session.Name}: battery low ({Texts.Levels(status)})");
-                    Notify?.Invoke(BudsEvent.LowBattery, status);
-                }
+                Tell(session, status, (flags & FLAG_SETTLED) != 0, (flags & FLAG_SWITCHED_HERE) != 0);
                 break;
 
             case MSG_CLOSED:
@@ -438,6 +461,56 @@ internal sealed unsafe class BudsWatcher
         }
     }
 
+    /// <summary>Raises what a new status is worth a popup for: the connection once, sound that moved here, a battery that ran low.</summary>
+    /// <param name="settled">Nothing more is expected soon, so the connection is announced even without both levels.</param>
+    private void Tell(Session session, BudsStatus status, bool settled, bool switchedHere)
+    {
+        bool batteriesKnown = status is { BatteryLeft: not null, BatteryRight: not null };
+        bool low = status.BatteryLeft < Scene.CRITICAL_BATTERY_PERCENT || status.BatteryRight < Scene.CRITICAL_BATTERY_PERCENT;
+        if (session.Announce && (batteriesKnown || settled))
+        {
+            session.Announce = false;
+            // The connect card says so itself when a battery is low.
+            session.LowKnown = low;
+            Notify?.Invoke(BudsEvent.Connected, status);
+        }
+        if (switchedHere) Notify?.Invoke(BudsEvent.SwitchedToThisPc, status);
+        if (low && !session.LowKnown && !session.Announce)
+        {
+            session.LowKnown = true;
+            Log.Write($"{session.Name}: battery low ({Texts.Levels(status)})");
+            Notify?.Invoke(BudsEvent.LowBattery, status);
+        }
+    }
+
+    private void ListenForPods(Session session)
+    {
+        _pods.Listen(session.Model);
+        SetTimer(_window, PODS_TIMER, PODS_LISTEN_MS, 0);
+    }
+
+    /// <summary>Handles <see cref="PodsEar.MSG_HEARD"/>: the connected Apple headset was heard.</summary>
+    public void OnPodsHeard(nint what)
+    {
+        if (_pods.Take(what) is not { } advert || _session is not { Model: not 0 } session) return;
+        BudsStatus status = advert.ToStatus(session.Name);
+        if (status != Status) Log.Write($"{session.Name}: heard, {Texts.Levels(status) ?? "no levels"}");
+        session.HeardAt = Environment.TickCount64;
+        SetStatus(status);
+        Tell(session, status, settled: true, switchedHere: false);
+        // Once heard there is nothing new for a while.
+        _pods.Stop();
+        SetTimer(_window, PODS_TIMER, PODS_PAUSE_MS, 0);
+    }
+
+    private void EndPods()
+    {
+        KillTimer(_window, PODS_TIMER);
+        _pods.Stop();
+        _session = null;
+        SetStatus(null);
+    }
+
     private void OnLink(ulong address, bool connected)
     {
         if (connected)
@@ -459,7 +532,11 @@ internal sealed unsafe class BudsWatcher
             KillTimer(_window, CONNECT_TIMER);
         }
         // Wake the channel thread now instead of waiting for its read to notice.
-        if (_session is { } session && session.Address == address) CloseSocket(session);
+        if (_session is { } session && session.Address == address)
+        {
+            if (session.Model != 0) EndPods();
+            else CloseSocket(session);
+        }
         ListenWhileAway(afterDisconnect: true);
     }
 
@@ -476,6 +553,17 @@ internal sealed unsafe class BudsWatcher
         var session = new Session(++_lastSessionId, address, _candidates[address], _sawDisconnected);
         _session = session;
         ListenWhileAway();
+        if (_apple.TryGetValue(address, out ushort model))
+        {
+            // Nothing is opened to an Apple headset and nothing is sent to it: it is only heard.
+            session.Model = model;
+            session.OpenedAt = Environment.TickCount64;
+            _sawDisconnected = false;
+            Log.Write($"{session.Name}: connected, an Apple headset (product {model:X4}); listening for what it broadcasts");
+            SetStatus(new BudsStatus(session.Name, null, null, null) { Model = model });
+            ListenForPods(session);
+            return;
+        }
         nint window = _window;
         ushort hostTail = _hostTail;
         new Thread(() => RunSession(session, window, hostTail)) { IsBackground = true, Name = "earbuds channel" }.Start();
@@ -534,6 +622,7 @@ internal sealed unsafe class BudsWatcher
         CloseHandle(_radio);
         _radio = _radioNotification = 0;
         _nearby.Stop();
+        if (_session is { Model: not 0 }) EndPods();
         Log.Write($"radio closed: {reason}");
     }
 
@@ -543,6 +632,7 @@ internal sealed unsafe class BudsWatcher
     {
         int before = _candidates.Count;
         _candidates.Clear();
+        _apple = PodsEar.Paired();
         ulong connected = 0;
         var search = new BLUETOOTH_DEVICE_SEARCH_PARAMS
         {
@@ -556,7 +646,8 @@ internal sealed unsafe class BudsWatcher
             do
             {
                 string name = new(device.Name);
-                if (!name.Contains(NAME_HINT, StringComparison.OrdinalIgnoreCase)) continue;
+                // Galaxy Buds by their name, Apple's headsets by the maker they gave Windows: those are named after their owner.
+                if (!name.Contains(NAME_HINT, StringComparison.OrdinalIgnoreCase) && !_apple.ContainsKey(device.Address)) continue;
                 _candidates[device.Address] = name;
                 if (device.Connected != 0 && connected == 0) connected = device.Address;
             }

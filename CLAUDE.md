@@ -44,6 +44,12 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
   frames, `Settings.cs` models the settings channel and decides what may be sent (`SettingsChannel.MaySend`),
   `Nearby.cs` reads the Bluetooth LE advertisement behind the Connect card, and `BtAudio.cs` asks Windows' own
   audio drivers to connect. The parsers are pure functions so the self-test can feed them captured frames.
+- **AirPods are only heard.** `AirPods.cs` reads the advertisement AirPods and Beats broadcast and finds paired
+  Apple headsets by the maker number in Windows' registry; `BudsWatcher` gives such a headset a session without
+  a channel (`Session.Model`) and fills the same `BudsStatus` from what is heard, marked `Settings.Heard`.
+  Nothing is sent to them, and their settings channel (L2CAP) cannot be opened from a Windows program. None of
+  it has met real AirPods: keep "AirPods" in `docs/PROTOCOL.md` and the README's section honest about that,
+  and draw them with `--render connected pods` or `airpods`.
 - **Drawing.** `Scene.cs` draws cards onto a `Canvas` (GDI+, per-pixel alpha) and holds the layout numbers;
   `Card`, `Panel`, `SettingsWindow` and `History` are layered windows that show such a canvas. `Preview.cs`
   renders the same code to a PNG, which is how the pictures in the README are made.

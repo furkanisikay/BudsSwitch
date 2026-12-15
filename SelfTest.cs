@@ -63,6 +63,60 @@ internal static class SelfTest
         advert[0] = 0x02;
         Check("Read_AnotherSamsungAdvert_IsNotTheAdvert", Nearby.Read(advert) is null);
 
+        // Advertisements of real AirPods as others captured and published them (the tests of CAPod); none was heard here.
+        static AirPodsAdvert? Pods(string hex) => AirPodsAdvert.Read(Convert.FromHexString(hex.Replace(" ", "").PadRight(AirPodsAdvert.LENGTH * 2, '0')));
+        Check("Read_AirPodsInTheOpenCase_GivesLevelsChargingAndLid",
+            Pods("07 19 01 36 20 15 99 F9 51 00 04 FB 0F 0C 65 33 51 1A CE 8F 04 32 66 9B D1 BD 4E") is
+            { Model: 0x2036, Left: 90, Right: 90, Case: 90, ChargingLeft: true, ChargingRight: true, ChargingCase: true,
+              InCaseLeft: true, InCaseRight: true, InEarLeft: false, InEarRight: false, LidOpen: true, Connection: 4, OnePiece: false });
+        Check("Read_AirPodsInTheClosedCase_SaysTheLidIsClosed", Pods("07 19 01 36 20 15 99 F9 59 00 04") is { LidOpen: false });
+        Check("Read_RightEarbudSpeaksAndLeftIsUnknown_KeepsTheSidesApart",
+            Pods("07 19 01 0E 20 0B F9 8F 03 00 05 5B 59 67 4C F7 F3 EF 01 BA F4 92 1B 26 E4 90 40") is
+            { Model: 0x200E, Left: null, Right: 90, Case: null, ChargingLeft: false, ChargingRight: false, ChargingCase: false,
+              InEarLeft: true, InEarRight: true, InCaseLeft: false, InCaseRight: false, LidOpen: null, Connection: 5 });
+        Check("Read_OneInTheEarAndOneInTheCase_TellsWhichIsWhere",
+            Pods("07 19 01 0E 20 53 66 96 53 00 05") is
+            { Left: 60, Right: 60, Case: 60, ChargingLeft: false, ChargingRight: true, InEarLeft: true, InEarRight: false,
+              InCaseLeft: false, InCaseRight: true, LidOpen: true });
+        Check("Read_RightEarbudInTheCaseSpeaks_GivesItsLevelToTheRight",
+            Pods("07 19 01 0E 20 51 9A 98 33 00 04 0C 14 E0 EB 43 3F 4B 22 C0 A9 ED CB 33 E7 09 71") is
+            { Left: 90, Right: 100, Case: 80, ChargingRight: true, ChargingLeft: false, InCaseRight: true, InCaseLeft: false, InEarLeft: false });
+        // From here on the bytes were written for the check, after the same layout.
+        Check("Read_LeftEarbudSpeaks_GivesTheLowHalfToTheLeft", Pods("07 19 01 0E 20 2B 59 80 03 00 05") is { Left: 90, Right: 50, InEarLeft: true, InEarRight: true });
+        Check("Read_FrameAirPodsSendWhileConnecting_IsNotAStatus",
+            Pods("07 19 07 19 20 35 DF DE 46 76 CE 66 5C F4 6E BA B6 AC 1B 69 4C A7 D8 09 BF 9A 04") is null);
+        Check("Read_AnotherAppleAdvertOrShorterData_IsNotAirPods",
+            Pods("10 19 01 0E 20 0B F9 8F 03 00 05") is null && AirPodsAdvert.Read(Convert.FromHexString("0719010E200BF98F030005")) is null);
+        Check("Read_HeadsetInOnePiece_IsKnownAsOne", Pods("07 19 01 0A 20 23 05 80 03 0F 04") is { OnePiece: true } && Pods("07 19 01 09 30 01 05 80 03 00 04") is { OnePiece: true });
+
+        BudsStatus heard = Pods("07 19 01 0E 20 53 66 96 53 00 05")!.Value.ToStatus("x");
+        Check("ToStatus_OneInTheEarAndOneCharging_IsWhatThePanelDraws",
+            heard is { BatteryLeft: 60, BatteryRight: 60, PlaceLeft: BudsProperties.PLACE_IN_EAR, PlaceRight: BudsProperties.PLACE_IN_OPEN_CASE, Noise: null, OwnsAudio: null,
+                Settings: { Heard: true, CaseBattery: 60, ChargingRight: true, ChargingLeft: false, Confirmed: null } });
+        Check("ToStatus_ClosedCase_PutsBothInTheClosedCase",
+            Pods("07 19 01 36 20 15 99 F9 59 00 04")!.Value.ToStatus("x") is { PlaceLeft: BudsProperties.PLACE_IN_CASE, PlaceRight: BudsProperties.PLACE_IN_CASE });
+        Check("ToStatus_HeadsetInOnePiece_ShowsItsOneLevelTwiceAndNoCase",
+            Pods("07 19 01 0A 20 23 05 80 03 0F 04")!.Value.ToStatus("x") is { BatteryLeft: 50, BatteryRight: 50, Settings.CaseBattery: null });
+        Check("Rows_EarbudsThatAreOnlyHeard_OfferNoNoiseRow",
+            !Program.Rows(heard, autostart: false).Any(row => row.Action is PanelAction.Noise or PanelAction.OpenPage));
+
+        // The names Windows gave the services of the Galaxy Buds paired here on 12-15, with Apple's numbers in their place and a made-up address.
+        Check("ReadKey_ServiceOfAnAppleHeadset_GivesAddressAndProduct",
+            PodsEar.ReadKey("{0000110b-0000-1000-8000-00805f9b34fb}_VID&0001004c_PID&200e", "7&1fe5dbbf&0&A1B2C3D4E5F6_C00000000") == (0xA1B2C3D4E5F6, 0x200E));
+        Check("ReadKey_ServiceOfAnotherMaker_IsNotApple",
+            PodsEar.ReadKey("{0000110b-0000-1000-8000-00805f9b34fb}_VID&00010075_PID&a013", "7&1fe5dbbf&0&A1B2C3D4E5F6_C00000000") is null
+            && PodsEar.ReadKey("{00001101-0000-1000-8000-00805f9b34fb}_LOCALMFG&0000", "7&3682a0b5&0&A1B2C3D4E5F6_00000006") is null);
+
+        // Whatever is paired with this computer: the look through Windows' registry must come back, with products that are numbers.
+        Check("Paired_OnThisComputer_ComesBackWithProductNumbers", PodsEar.Paired().Values.All(product => product != 0));
+
+        var ear = new PodsEar(0);
+        ear.Expect(0x200E);
+        AirPodsAdvert mine = Pods("07 19 01 0E 20 0B 99 8F 03 00 05")!.Value, another = Pods("07 19 01 0E 20 0B 33 8F 03 00 05")!.Value;
+        Check("Accept_AnotherModelOrTooFar_IsNotBelieved", !ear.Accept(Pods("07 19 01 36 20 0B 99 8F 03 00 05")!.Value, 1, -40, 0) && !ear.Accept(mine, 1, -90, 0));
+        Check("Accept_SecondSenderNoLouder_DoesNotTakeOver", ear.Accept(mine, 1, -50, 1000) && !ear.Accept(another, 2, -45, 2000) && ear.Take(0) == mine);
+        Check("Accept_SecondSenderMuchLouderOrAfterSilence_TakesOver", ear.Accept(another, 2, -38, 3000) && ear.Accept(mine, 1, -60, 40_000) && ear.Take(0) == mine && ear.Take(0) is null);
+
         var nearby = new Nearby(0);
         Check("IsNews_FirstInvitation_IsNews", nearby.IsNews(true, 100_000));
         Check("IsNews_SameAppearanceGoesOn_IsNotNews", !nearby.IsNews(true, 105_000) && !nearby.IsNews(true, 120_000));

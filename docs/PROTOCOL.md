@@ -275,7 +275,64 @@ about the case or its lid.
   advertisements arriving, the process used 0.05 seconds of processor time (one sample). Listening that Windows
   ends (the adapter going away) is taken up again at the next resync; that path never ran on real hardware.
 
+## AirPods
+
+Nothing in this section was seen on a device: no AirPods were at hand. It is what others published, and
+`AirPods.cs` is written after it and checked against advertisements they captured.
+
+**Why only the advertisement.** AirPods take settings (noise control, among others) on an L2CAP channel,
+PSM 0x1001. Windows gives a program RFCOMM sockets only; L2CAP belongs to kernel drivers
+([Bluetooth and sockets](https://learn.microsoft.com/windows/win32/bluetooth/bluetooth-and-socket),
+[profile drivers](https://learn.microsoft.com/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview)).
+On this PC on 12-15 a socket for `BTHPROTO_L2CAP` could be made, and its `connect` to an address that does
+not exist failed at once with 10050 where an RFCOMM socket paged for five seconds and timed out: Windows did
+not try. The programs that reach the channel on Windows bring a driver that needs test mode, or take the
+adapter away from Windows. BudsSwitch does neither, so on Windows it reads what AirPods broadcast and sends
+them nothing.
+
+**Which device.** Windows names the keys of a paired device's services after the maker and product it gave,
+`...\Enum\BTHENUM\{service}_VID&0001004c_PID&200e\...&<address>_C00000000`. Here that was seen with Samsung's
+0075 for the Galaxy Buds; for AirPods others report the same shape with Apple's 004C
+([a write-up of AirPods Pro on Windows 7](https://www.johnwillis.com/2022/12/setting-up-airpods-pro-on-windows-7.html),
+and [a battery monitor](https://github.com/krisgfx9/Wireless-Device-Battery-Monitor/pull/133) that tells
+AirPods Pro 3 by `PID&2027`). `PodsEar.Paired` reads these names, so a headset is known by its maker and not
+by its name, which is its owner's. Apple's product numbers are listed in
+[The Apple Wiki](https://theapplewiki.com/wiki/Bluetooth_PIDs).
+
+**The advertisement** ("proximity pairing"), manufacturer data of company 0x004C, 27 bytes:
+
+| Offset | | |
+|---|---|---|
+| 0, 1 | `07 19` | kind, and the length of the rest |
+| 2 | `01` | a status. Other values are other layouts: AirPods 4 send `07` here while they connect |
+| 3, 4 | `0E 20` | product number, low byte first: 0x200E is AirPods Pro. The same number is in the key above |
+| 5 | bits | 1 the earbud that speaks is in an ear, 2 both are in the case, 3 the other one is in an ear, 4 one is in the case, 5 the left one speaks, 6 the one that speaks is in the case. In the case bits 1 and 3 change places |
+| 6 | two halves | the levels in tenths, 15 for unknown: the low half is the earbud that speaks |
+| 7 | two halves | high: charging, bit 0 the earbud that speaks, 1 the other, 2 the case. Low: the case's level |
+| 8 | bits | 3 the lid is closed; stale when the earbud that speaks is out of the case |
+| 9 | | color |
+| 10 | | 0 not connected, 4 idle, 5 music, 6 call, 7 ringing; other values occur |
+| 11 to 26 | | encrypted; needs a key only the L2CAP channel gives. Not read |
+
+The same frame comes from anyone's AirPods, and its sender's address changes. BudsSwitch listens only while
+a paired Apple headset is connected, for 20 seconds and then not for two minutes, and believes a frame of
+the connected headset's product number that is louder than -80 dBm; a second sender has to be 10 dB louder
+than the one believed in the last 30 seconds. Another pair of the same model on the same desk can therefore
+be mistaken for the user's. Levels nobody confirmed for ten minutes are taken off the panel.
+
+Sources, all read and none copied: [furiousMAC/continuity](https://github.com/furiousMAC/continuity) and
+Celosia and Cunche's paper for the layout, [CAPod](https://github.com/d4rken-org/capod) for the bits of
+offsets 5, 8 and 10 and for the captured frames in the self-test,
+[AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) and
+[OpenPods](https://github.com/adolfintel/OpenPods) for a second reading of each field,
+[LibrePods](https://github.com/librepods-org/librepods) for the L2CAP protocol this program does not speak.
+They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing for them.
+
 ## What was not measured
+
+- Anything about AirPods: whether Windows files them under Apple's maker number, how often a connected pair
+  broadcasts, how long the listening takes to hear one, what it costs sound and Wi-Fi on a shared radio,
+  whether "Bring earbuds to this PC" brings them, and every number in the section above.
 
 - Which of three devices the earbuds drop when a PC asks for them while the phone has the sound.
 - A request for earbuds that are off, in the closed case or out of range.
@@ -287,7 +344,8 @@ about the case or its lid.
   opened both channels through BlueZ's profile interface and wrote the two frames above byte for byte. That
   shows the app's side. Whether a real BlueZ finds the two services' channels on real earbuds (it looks them up
   itself when a client profile names no channel; read from BlueZ's `src/profile.c`), and whether the earbuds
-  take the flag from a Linux computer, was not tried. The macOS program has no Bluetooth code yet.
+  take the flag from a Linux computer, was not tried. The macOS program's Bluetooth code (`portable/mac/budsbt.m`)
+  ran only on GitHub's machine, which has no radio: no channel was ever opened against a device there.
 
 - Sound moving to the phone and back, calls and meetings while both channels are open.
 - What happens when Samsung's app is started while BudsSwitch holds the settings channel.

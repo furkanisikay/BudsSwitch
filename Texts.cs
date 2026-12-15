@@ -42,6 +42,10 @@ internal static class Texts
     private static readonly string[] NOISE_NAMES_TR = ["Kapalı", "Ortam sesi", "Gürültü engelleme"];
     private static readonly string[] NOISE_NAMES_EN = ["Off", "Ambient sound", "Noise cancelling"];
     public static string Charging => _turkish ? "Şarj oluyor" : "Charging";
+    /// <summary>Under the levels of earbuds that are only heard (see <see cref="AirPodsAdvert"/>): where the numbers come from, or that none came yet.</summary>
+    public static string HeardLine(bool heard) => heard
+        ? _turkish ? "Kulaklığın yayınından, %10 adımlarla" : "From their broadcast, in steps of 10%"
+        : _turkish ? "Kulaklığın yayını bekleniyor" : "Waiting for their broadcast";
 
     public static string EarbudSettings => _turkish ? "Kulaklık ayarları" : "Earbud settings";
     /// <summary>The title of a page of the earbuds' settings, a <see cref="BudsSetting"/> PAGE value.</summary>

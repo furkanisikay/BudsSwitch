@@ -27,7 +27,7 @@ internal enum Look
 /// <param name="Hot">The pointer is on the card's button.</param>
 internal readonly record struct CardContent(
     CardKind Kind, string Title, string Subtitle, int? BatteryLeft, int? BatteryRight, Look Look, uint Accent,
-    TakeState Take = TakeState.Ready, bool Hot = false);
+    TakeState Take = TakeState.Ready, bool Hot = false, ushort Model = 0);
 
 /// <summary>
 /// Draws the cards, the earbuds and the tray icon. A card has a part that never moves (surface,
@@ -104,8 +104,8 @@ internal static class Scene
 
     /// <summary>The pictures of the left and the right earbud that <see cref="DrawMoving"/> stamps onto the connected card.</summary>
     public static (Canvas Left, Canvas Right) BudPictures(float scale, in CardContent content) =>
-        (BudPicture(scale, content.Look, mirrored: false, IsAway(content.BatteryLeft, content.BatteryRight)),
-         BudPicture(scale, content.Look, mirrored: true, IsAway(content.BatteryRight, content.BatteryLeft)));
+        (BudPicture(scale, content.Look, mirrored: false, IsAway(content.BatteryLeft, content.BatteryRight), content.Model),
+         BudPicture(scale, content.Look, mirrored: true, IsAway(content.BatteryRight, content.BatteryLeft), content.Model));
 
     /// <summary>
     /// Whether an earbud is drawn as "not there": it reports no level while the other one does.
@@ -258,12 +258,19 @@ internal static class Scene
     /// One earbud, lit from the upper left, on a 100 x 100 grid; the right one is the left one mirrored.
     /// </summary>
     /// <param name="ghost">Draws only the outline's shape in a quiet color, for "not connected".</param>
-    public static void DrawBud(Canvas canvas, float centerX, float centerY, float size, bool mirrored, Palette palette, bool shadow = true, bool ghost = false)
+    /// <param name="model">The product number of an Apple headset, which is drawn as an AirPod; 0 for Galaxy Buds.</param>
+    public static void DrawBud(Canvas canvas, float centerX, float centerY, float size, bool mirrored, Palette palette, bool shadow = true, bool ghost = false, ushort model = 0)
     {
         uint state = canvas.Save();
         canvas.Translate(centerX, centerY);
         canvas.Scale(size / 100 * (mirrored ? -1 : 1), size / 100);
         canvas.Translate(-50, -50);
+        if (model != 0)
+        {
+            DrawPod(canvas, palette, shadow, ghost, HasTip(model));
+            canvas.Restore(state);
+            return;
+        }
         if (ghost)
         {
             // Solid colors: see-through ones would show where the two shapes overlap.
@@ -284,6 +291,54 @@ internal static class Scene
         // The highlight where the light hits, and the microphone opening.
         if (palette.Gloss > 0) Tilted(canvas, 33, 27, 22, 11, -40, Fade(0xFFFFFFFF, palette.Gloss), 0x00FFFFFF, soft: true);
         canvas.FillEllipse(57, 19.5f, 5, 5, palette.TipDark);
+        canvas.Restore(state);
+    }
+
+    /// <summary>AirPods Pro and the Beats that seal the ear have a silicone tip; the other AirPods do not.</summary>
+    private static bool HasTip(ushort model) => model is 0x200E or 0x2014 or 0x2024 or 0x2027 or 0x200B or 0x2011 or 0x2012 or 0x2016 or 0x201D or 0x2026;
+
+    /// <summary>
+    /// An AirPod on the earbud's grid, in the colors of the look and not in its own white: the head
+    /// that sits in the ear and the stem below it. Drawn after photographs; no AirPod was at hand.
+    /// </summary>
+    // ponytail: every Apple headset is drawn this way, AirPods Max and Beats too. Their own drawings when someone has one.
+    private static void DrawPod(Canvas canvas, Palette palette, bool shadow, bool ghost, bool tip)
+    {
+        if (ghost)
+        {
+            // Solid colors: see-through ones would show where the shapes overlap.
+            uint behind = Over(palette.Track, palette.SurfaceTop), body = Over(palette.Ghost, palette.SurfaceTop);
+            Tilted(canvas, 72, 44, tip ? 26 : 20, tip ? 22 : 18, 28, behind, behind);
+            Stem(canvas, body, body);
+            Tilted(canvas, 46, 32, 53, 46, -18, body, body);
+            return;
+        }
+        if (shadow && palette.ShadowStrength > 0)
+            canvas.FillEllipse(16, 87, 50, 11, 0.5f, 0.5f, Fade(0xFF000000, palette.ShadowStrength * 0.8f), 0, soft: true);
+        if (tip)
+        {
+            Tilted(canvas, 73, 45, 26, 22, 28, palette.TipLight, palette.TipDark);
+            Tilted(canvas, 79, 48, 9, 8, 28, palette.TipDark, palette.TipDark);
+        }
+        else
+        {
+            // The speaker that points into the ear.
+            Tilted(canvas, 69, 42, 20, 18, 28, palette.BudLight, palette.BudShade);
+            Tilted(canvas, 73, 44, 8, 7, 28, palette.TipDark, palette.TipDark);
+        }
+        Stem(canvas, palette.BudLight, palette.BudShade);
+        Tilted(canvas, 46, 32, 53, 46, -18, palette.BudLight, palette.BudShade);
+        if (palette.Gloss > 0) Tilted(canvas, 35, 20, 20, 9, -40, Fade(0xFFFFFFFF, palette.Gloss), 0x00FFFFFF, soft: true);
+        // The vent on the head.
+        Tilted(canvas, 58, 15.5f, 9, 4, 24, palette.TipDark, palette.TipDark);
+    }
+
+    private static void Stem(Canvas canvas, uint top, uint bottom)
+    {
+        uint state = canvas.Save();
+        canvas.Translate(41, 42);
+        canvas.Rotate(5);
+        canvas.FillRoundRect(-8.5f, 0, 17, 48, 8.5f, top, bottom);
         canvas.Restore(state);
     }
 
@@ -385,12 +440,12 @@ internal static class Scene
         return result;
     }
 
-    private static Canvas BudPicture(float scale, Look look, bool mirrored, bool away)
+    private static Canvas BudPicture(float scale, Look look, bool mirrored, bool away, ushort model)
     {
         float room = BUD_SIZE * BUD_ROOM;
         int side = (int)MathF.Ceiling(room * scale);
         var picture = new Canvas(side, side, scale);
-        DrawBud(picture, room / 2, room / 2, BUD_SIZE, mirrored, Palette.For(look), ghost: away);
+        DrawBud(picture, room / 2, room / 2, BUD_SIZE, mirrored, Palette.For(look), ghost: away, model: model);
         return picture;
     }
 

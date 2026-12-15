@@ -59,6 +59,10 @@ internal static class Preview
         }
 
         BudsStatus status = args.Contains("long") ? LONG_SAMPLE : SAMPLE;
+        // "pods" and "airpods" give AirPods Pro and AirPods as an advertisement describes them: one in an ear, one charging in the open case.
+        if (args.Contains("pods") || args.Contains("airpods"))
+            status = AirPodsAdvert.Read(Convert.FromHexString((args.Contains("pods") ? "0719010E20" : "0719011320") + "3387A603000400000000000000000000000000000000"))!.Value
+                .ToStatus(args.Contains("pods") ? "AirPods Pro" : "AirPods");
         string[] moments = args[(fileIndex + 1)..];
         if (moments.Length == 0) moments = [""];
         float scale = args.Contains("1x") ? 1 : moments.Length == 1 ? 2 : 1.25f;
@@ -97,7 +101,7 @@ internal static class Preview
         // Nothing is known about earbuds that are only near: the nearby card has no levels.
         if (kind == CardKind.Nearby) status = new BudsStatus(status.Name, null, null, null);
         var content = new CardContent(kind, Texts.CardTitle(kind, status), kind == CardKind.Nearby ? Texts.NearbyLine(take) : Texts.CardLine(kind, status),
-            status.BatteryLeft, status.BatteryRight, look, accent, take, Hot: kind == CardKind.Nearby && args.Contains("hot"));
+            status.BatteryLeft, status.BatteryRight, look, accent, take, Hot: kind == CardKind.Nearby && args.Contains("hot"), Model: status.Model);
         var buds = Scene.BudPictures(scale, content);
         for (int i = 0; i < moments.Length; i++)
         {

@@ -112,7 +112,7 @@ internal sealed unsafe class Card
         _shown = Stopwatch.GetTimestamp();
         Look look = Palette.CurrentLook();
         _content = new CardContent(kind, Texts.CardTitle(kind, status), Texts.CardLine(kind, status), status.BatteryLeft, status.BatteryRight,
-            look, Palette.Accent(look));
+            look, Palette.Accent(look), Model: status.Model);
         _scale = GetDpiForSystem() / 96f;
         int width = (int)MathF.Ceiling(Scene.WidthOf(kind) * _scale), height = (int)MathF.Ceiling(Scene.HeightOf(kind) * _scale);
         Release();

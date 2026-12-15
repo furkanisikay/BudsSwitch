@@ -266,7 +266,7 @@ internal sealed unsafe class Panel
                 float budX = center + (side == 0 ? -offset : offset);
                 int? level = side == 0 ? status.BatteryLeft : status.BatteryRight, place = side == 0 ? status.PlaceLeft : status.PlaceRight;
                 bool away = Scene.IsAway(level, side == 0 ? status.BatteryRight : status.BatteryLeft) || BudsProperties.IsInCase(place);
-                Scene.DrawBud(canvas, budX, y + BUD_Y, BUD_SIZE, mirrored: side == 1, palette, ghost: away);
+                Scene.DrawBud(canvas, budX, y + BUD_Y, BUD_SIZE, mirrored: side == 1, palette, ghost: away, model: status.Model);
                 bool charging = status.Settings is { } known && (side == 0 ? known.ChargingLeft : known.ChargingRight);
                 // On the earbud's outer, lower edge, where it does not cover the touch surface.
                 if (charging) Scene.DrawChargingBadge(canvas, budX + (side == 0 ? -1 : 1) * BUD_SIZE * 0.3f, y + BUD_Y + BUD_SIZE * 0.3f, palette);
@@ -275,7 +275,8 @@ internal sealed unsafe class Panel
                 canvas.Text(Texts.Place(place, charging), caption, budX - 50, y + PLACE_Y, 100, 16, palette.Secondary, Canvas.ALIGN_CENTER);
             }
             if (!noiseBelow)
-                canvas.Text(Texts.Noise(status.Noise), caption, x + 20, y + HEADER_HEIGHT - 28, WIDTH - 40, 18, palette.Secondary, Canvas.ALIGN_CENTER);
+                canvas.Text(status.Model != 0 ? Texts.HeardLine(status.Settings is not null) : Texts.Noise(status.Noise), caption,
+                    x + 20, y + HEADER_HEIGHT - 28, WIDTH - 40, 18, palette.Secondary, Canvas.ALIGN_CENTER);
         }
     }
 

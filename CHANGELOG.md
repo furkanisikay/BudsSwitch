@@ -3,6 +3,15 @@
 What changed in each release, for someone who uses the program. The section of a version is also the
 text of its release on GitHub.
 
+## 1.3.0
+
+- **AirPods and Beats on Windows, experimental.** When a pair that is paired with the PC connects, the connect
+  card and the panel show the levels of both earbuds and of the case, which of them charges and whether an
+  earbud is in an ear. The numbers are read from what AirPods broadcast, in steps of 10%, and nothing is sent
+  to them. Noise control is not offered: Windows gives a program no way to that channel without a driver.
+  Written after what others published and never tried with real AirPods; the README says what that means,
+  and that another pair of the same model nearby can be mistaken for yours.
+
 ## 1.2.0 (2026-12-15)
 
 - **A Linux program, experimental.** The release has a `.deb` for Ubuntu and Debian and a `.tar.gz` for
