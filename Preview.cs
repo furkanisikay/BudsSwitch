@@ -63,6 +63,15 @@ internal static class Preview
         if (args.Contains("pods") || args.Contains("airpods"))
             status = AirPodsAdvert.Read(Convert.FromHexString((args.Contains("pods") ? "0719010E20" : "0719011320") + "3387A603000400000000000000000000000000000000"))!.Value
                 .ToStatus(args.Contains("pods") ? "AirPods Pro" : "AirPods");
+        // "channel" gives AirPods Pro 2 as their own channel describes them, where a system opens it: exact
+        // levels, one in an ear, one charging in the case, the adaptive mode.
+        if (args.Contains("channel"))
+        {
+            var said = new PodsState();
+            foreach (string packet in (string[])["04000400040003" + "0401570201" + "0201400101" + "0801340201", "0400040006000002", "0400040009000D04000000"])
+                said.Read(Convert.FromHexString(packet));
+            status = said.ToStatus("AirPods Pro", 0x2014);
+        }
         string[] moments = args[(fileIndex + 1)..];
         if (moments.Length == 0) moments = [""];
         float scale = args.Contains("1x") ? 1 : moments.Length == 1 ? 2 : 1.25f;

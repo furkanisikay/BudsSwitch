@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <Compile Include="..\Smep.cs;..\Settings.cs;..\Log.cs;..\Scene.cs;..\Texts.cs;..\Native.cs" />
-    <Compile Include="..\Card.cs;..\Panel.cs;..\SettingsWindow.cs;..\History.cs;..\BudsWatcher.cs;..\Nearby.cs;..\AirPods.cs;..\Program.cs" />
+    <Compile Include="..\Card.cs;..\Panel.cs;..\SettingsWindow.cs;..\History.cs;..\BudsWatcher.cs;..\Nearby.cs;..\AirPods.cs;..\Aap.cs;..\Program.cs" />
     <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 

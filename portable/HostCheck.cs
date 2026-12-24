@@ -36,7 +36,6 @@ internal static unsafe partial class Program
         if (pods is not null)
         {
             CheckBluetooth = pods;
-            PodsEar.CheckPaired = new() { [FakePods.PODS] = FakePods.PRODUCT };
             PodsEar.CheckListen = pods.Play;
         }
         if (args.Contains("bluetooth") && args.Contains("fake")) CheckBluetooth = new FakeEarbuds();
@@ -306,7 +305,7 @@ internal static unsafe partial class Program
             _tray.Dispose();
         }
 
-        // With "pods": the watcher with a paired Apple headset, which it only hears.
+        // With "pods": the watcher with a paired Apple headset, which it only hears until, at the end, its own channel opens.
         void Pods(FakePods air)
         {
             bool Until(Func<bool> reached)
@@ -436,6 +435,30 @@ internal static unsafe partial class Program
             Check("Watcher_AirPodsGoneAFourthTime_ShowsNone", Until(() => _watcher.Status is null));
             TheySayForSevenSeconds();
             Check("Watcher_AirPodsTakenWhileNothingPlaysHere_AreNotAskedBack", air.ConnectsAsked == 6);
+
+            // The headset's own channel, where the system opens one. Until here it was refused each time,
+            // and the headset was only heard. Now it opens: exact levels, where each earbud is, the mode.
+            air.HasChannel = true;
+            int told = events.Count;
+            _watcher.TakeHere();
+            Check("Watcher_AirPodsChannelOpens_ShowsWhatTheHeadsetSaysThere", Until(() => _watcher.Status is { BatteryLeft: 87, BatteryRight: 64,
+                PlaceLeft: BudsProperties.PLACE_IN_EAR, PlaceRight: BudsProperties.PLACE_IN_CASE, Noise: NoiseControl.NoiseCancelling,
+                Settings: { Heard: false, CaseBattery: 52, ChargingLeft: false, ChargingRight: true } }));
+            Check("Watcher_AirPodsOnTheirChannel_AnnounceTheConnectionWithExactLevels",
+                events.Count == told + 1 && events[^1] is (BudsEvent.Connected, { BatteryLeft: 87, BatteryRight: 64 }));
+            PanelRow[] podsRows = Rows(_watcher.Status, autostart: false, podsAuto: true);
+            Check("Rows_AirPodsOnTheirChannel_OfferTheirThreeModesFirst", podsRows[0] is { Action: PanelAction.Noise, Choices.Length: 3, Selected: (int)NoiseControl.NoiseCancelling }
+                && podsRows[1] is { Action: PanelAction.PodsAuto, StartsGroup: true } && podsRows.All(row => row.Action != PanelAction.OpenPage));
+            _watcher.SetPodsNoise(NoiseControl.Ambient);
+            Check("Watcher_AirPodsAskedForTransparency_ShowsItOnceTheySaySo", Until(() => _watcher.Status is { Noise: NoiseControl.Ambient, BatteryLeft: 87 }));
+            // The headset closes its channel and stays connected: it is heard again, as on a system without the channel.
+            air.HangUp();
+            Check("Watcher_AirPodsChannelClosesWhileTheyStay_HearsThemAgain", Until(() => _watcher.Status is { Settings.Heard: true, BatteryLeft: 70, BatteryRight: 80 }));
+            Check("Rows_AirPodsOnlyHeardAgain_OfferNoNoise", Rows(_watcher.Status, autostart: false).All(row => row.Action != PanelAction.Noise));
+            _watcher.SetPodsNoise(NoiseControl.Off);
+            air.Drop();
+            Check("Watcher_AirPodsGoneFromTheirChannel_ShowsNone", Until(() => _watcher.Status is null));
+            Check("Watcher_AirPods_GetOnlyTheFourMessages", !air.Unexpected);
             Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
             BudsWatcher.PodsAuto = false;
             _watcher.Stop();

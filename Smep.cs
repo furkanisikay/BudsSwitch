@@ -144,8 +144,8 @@ internal sealed record BudsSettings(byte[]? Confirmed = null, int? CaseBattery =
     public bool Awaits(byte message) => Array.Exists(Pending, sent => sent.Message == message);
 }
 
-/// <summary>What the earbuds do with the sound around the wearer.</summary>
-internal enum NoiseControl { Off, Ambient, NoiseCancelling }
+/// <summary>What the earbuds do with the sound around the wearer. Galaxy Buds have the first three; the fourth is AirPods' own.</summary>
+internal enum NoiseControl { Off, Ambient, NoiseCancelling, Adaptive }
 
 /// <summary>Values the earbuds report in property frames. Null until the earbuds have sent them.</summary>
 internal sealed class BudsProperties

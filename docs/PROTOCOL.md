@@ -280,7 +280,7 @@ about the case or its lid.
 Nothing in this section was seen on a device: no AirPods were at hand. It is what others published, and
 `AirPods.cs` is written after it and checked against advertisements they captured.
 
-**Why only the advertisement.** AirPods take settings (noise control, among others) on an L2CAP channel,
+**Why only the advertisement on Windows.** AirPods take settings (noise control, among others) on an L2CAP channel,
 PSM 0x1001. Windows gives a program RFCOMM sockets only; L2CAP belongs to kernel drivers
 ([Bluetooth and sockets](https://learn.microsoft.com/windows/win32/bluetooth/bluetooth-and-socket),
 [profile drivers](https://learn.microsoft.com/windows-hardware/drivers/bluetooth/bluetooth-profile-drivers-overview)).
@@ -290,7 +290,49 @@ not try. The programs that reach the channel on Windows bring a driver that need
 adapter away from Windows. BudsSwitch does neither, so on Windows it reads what AirPods broadcast and sends
 them nothing.
 
-**Which device.** Windows names the keys of a paired device's services after the maker and product it gave,
+**The headset's own channel, on Linux.** The Linux kernel gives a program an L2CAP socket to a connected
+device (`AF_BLUETOOTH`, `SOCK_SEQPACKET`, `sockaddr_l2` with the PSM; no root, the link is the one BlueZ
+holds). `Bluez.OpenL2cap` opens PSM 0x1001, and `Aap.cs` speaks what LibrePods' authors worked out
+(docs/AAP Definitions.md there, and their Linux and Android sources). Each read is one message. After the
+greeting every message starts `04 00 04 00`, then a kind (two bytes, low first), then its body.
+
+Sent, and nothing else (`Aap.MaySend`):
+
+| | |
+|---|---|
+| `00 00 04 00 01 00 02 00` and eight zeros | the greeting; before it the headset answers nothing |
+| `04 00 04 00 4D 00 D7` and seven zeros | what the host can do, as LibrePods sends it; without it AirPods Pro 2 do not take the adaptive mode |
+| `04 00 04 00 0F 00 FF FF FF FF` | asks to be told of battery, ears and settings, now and on changes; sent once more when no level came within two seconds, as LibrePods does |
+| `04 00 04 00 09 00 0D mm 00 00 00` | the listening mode: 1 off, 2 noise cancelling, 3 transparency, 4 adaptive |
+
+Read:
+
+| Kind | Body | |
+|---|---|---|
+| `04` | count, then per battery `cc 01 level status 01` | cc: 01 a headset in one piece, 02 right, 04 left, 08 case. Status: 01 charging, 02 not, 04 not there (no level). The earbud named first holds the microphone |
+| `06` | two bytes | the earbud with the microphone, then the other: 00 in an ear, 01 out, 02 in the case |
+| `09` | `0D mm` | the listening mode, also the headset's answer to the fourth message above: the mode it took |
+
+The ears are told by microphone and not by side, so the side comes from the battery message that came last;
+after the microphone moves both messages come again, and until both have, the sides can be shown the wrong
+way round. The channel does not say whether the lid is open. Every other kind is left unread and logged by
+kind and length: `1D` carries the name and serial numbers, `0E`, `2E` and `11` the addresses of the
+wearer's other devices.
+
+Not sent, though LibrePods documents them: the request for the keys that decrypt the advertisement's end
+and tell the wearer's own pair from others (`30`; LibrePods' Linux program sends it, and the keys would then
+have to be kept on disk), the setting that claims the connection (`09 00 06`) and the messages that take
+the headset from another device (`10`). LibrePods sends the last two only where the host shows Apple's maker
+number in its Device ID record, and its Linux program not at all; on Linux that number is `DeviceID` in
+`/etc/bluetooth/main.conf`, which changes what the computer tells every device, and LibrePods' Linux notes
+say AirPods may then drop the connection.
+
+When the channel does not open, the session goes on as on Windows, heard only; the Linux program does not
+listen for the advertisement yet, so then it shows the name alone. The channel is tried again at the next
+resync, three times a connection at most.
+
+**Which device.** BlueZ keeps the maker and product a device gave as its `Modalias`,
+`bluetooth:v004Cp200Ed...` (doc/org.bluez.Device.rst); `PodsEar.ReadModalias` reads it. Windows names the keys of a paired device's services after the maker and product it gave,
 `...\Enum\BTHENUM\{service}_VID&0001004c_PID&200e\...&<address>_C00000000`. Here that was seen with Samsung's
 0075 for the Galaxy Buds; for AirPods others report the same shape with Apple's 004C
 ([a write-up of AirPods Pro on Windows 7](https://www.johnwillis.com/2022/12/setting-up-airpods-pro-on-windows-7.html),
@@ -356,7 +398,8 @@ Celosia and Cunche's paper for the layout, [CAPod](https://github.com/d4rken-org
 offsets 5, 8 and 10 and for the captured frames in the self-test,
 [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) and
 [OpenPods](https://github.com/adolfintel/OpenPods) for a second reading of each field,
-[LibrePods](https://github.com/librepods-org/librepods) for the L2CAP protocol this program does not speak.
+[LibrePods](https://github.com/librepods-org/librepods) for the L2CAP protocol, of which the Linux program
+speaks the part above.
 They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing for them.
 
 ## What was not measured
@@ -368,6 +411,12 @@ They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing fo
   pair once it is connected (if it does not, the pair was taken off a phone for nothing), whether Windows'
   media controls raise their events in this program (they were asked here while nothing played), and every
   number in the section above.
+- The headset's own channel on Linux: whether the kernel's socket opens to real AirPods next to BlueZ's own
+  profiles, whether they answer the three messages sent in a row (LibrePods' Linux program waits for an answer
+  between them, its Android program does not), every byte of what they then say, whether a mode they are asked
+  for is taken, which models name a mode at all, whether Beats have the channel, and what BlueZ writes as the
+  `Modalias` of AirPods. It ran against a stand-in inside the program (`portable/FakePods.cs`) that answers
+  after the same notes the reader was written from, so it shows the app's side and nothing of a headset.
 
 - Which of three devices the earbuds drop when a PC asks for them while the phone has the sound.
 - A request for earbuds that are off, in the closed case or out of range.

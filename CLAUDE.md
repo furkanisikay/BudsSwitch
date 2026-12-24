@@ -44,17 +44,24 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
   frames, `Settings.cs` models the settings channel and decides what may be sent (`SettingsChannel.MaySend`),
   `Nearby.cs` reads the Bluetooth LE advertisement behind the Connect card, and `BtAudio.cs` asks Windows' own
   audio drivers to connect. The parsers are pure functions so the self-test can feed them captured frames.
-- **AirPods are only heard.** `AirPods.cs` reads the advertisement AirPods and Beats broadcast and finds paired
-  Apple headsets by the maker number in Windows' registry; `BudsWatcher` gives such a headset a session without
-  a channel (`Session.Model`) and fills the same `BudsStatus` from what is heard, marked `Settings.Heard`.
+- **AirPods are heard on Windows and read on their own channel on Linux.** `AirPods.cs` reads the advertisement
+  AirPods and Beats broadcast and finds paired Apple headsets by the maker number (Windows' registry, BlueZ's
+  `Modalias`); `BudsWatcher` gives such a headset a session (`Session.Model`) and fills the same `BudsStatus`
+  from what is heard, marked `Settings.Heard`. Where the system opens an L2CAP channel for a program
+  (`IBluetooth.OpenL2cap`: BlueZ yes, Windows and macOS no), `RunPods` holds the headset's channel and `Aap.cs`
+  reads exact levels, places and the listening mode from it; the stretches of listening stop while it is open.
+  `Aap.MaySend` lists the four messages that may go to an Apple headset. Adding a fifth is the owner's decision,
+  like a new message to Galaxy Buds, and the messages that claim a headset from another device are left out on
+  purpose (see "AirPods" in `docs/PROTOCOL.md`). Never log a headset message's bytes: some carry serial
+  numbers and other devices' addresses (`Aap.Describe`).
   While the headset is away the watcher listens all the time and offers it on the Connect card, or asks it over
   by itself when `BudsWatcher.PodsAuto` is on; only a headset that says it is connected to nothing is touched.
   With that switch on, `PcMedia` (Windows' media controls, events only) says when this PC plays, and a pair
   that is worn nearby and not in use elsewhere is asked over (`BringForMedia`).
-  `portable/FakePods.cs` plays a pair and the air around it for `--hostcheck <folder> pods`.
-  Nothing is sent to them, and their settings channel (L2CAP) cannot be opened from a Windows program. None of
+  `portable/FakePods.cs` plays a pair, the air around it and its channel for `--hostcheck <folder> pods`.
+  The Windows program sends them nothing: their channel (L2CAP) cannot be opened from a Windows program. None of
   it has met real AirPods: keep "AirPods" in `docs/PROTOCOL.md` and the README's section honest about that,
-  and draw them with `--render connected pods` or `airpods`.
+  and draw them with `--render connected pods` or `airpods`, and `--render panel channel` for the Linux view.
 - **Drawing.** `Scene.cs` draws cards onto a `Canvas` (GDI+, per-pixel alpha) and holds the layout numbers;
   `Card`, `Panel`, `SettingsWindow` and `History` are layered windows that show such a canvas. `Preview.cs`
   renders the same code to a PNG, which is how the pictures in the README are made.

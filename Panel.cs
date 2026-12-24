@@ -275,7 +275,8 @@ internal sealed unsafe class Panel
                 canvas.Text(Texts.Place(place, charging), caption, budX - 50, y + PLACE_Y, 100, 16, palette.Secondary, Canvas.ALIGN_CENTER);
             }
             if (!noiseBelow)
-                canvas.Text(status.Model != 0 ? Texts.HeardLine(status.Settings is not null) : Texts.Noise(status.Noise), caption,
+                // An Apple headset that is read on its own channel has exact levels and nothing to say here.
+                canvas.Text(status is { Model: not 0, Settings: null or { Heard: true } } ? Texts.HeardLine(status.Settings is not null) : Texts.Noise(status.Noise), caption,
                     x + 20, y + HEADER_HEIGHT - 28, WIDTH - 40, 18, palette.Secondary, Canvas.ALIGN_CENTER);
         }
     }
@@ -306,7 +307,7 @@ internal sealed unsafe class Panel
             if (row.OpensElsewhere) canvas.Text(OPENS_ELSEWHERE_GLYPH, canvas.IconFont(12), end -= 20, rowY, 20, ROW_HEIGHT, palette.Secondary, Canvas.ALIGN_CENTER);
             if (row.Action == PanelAction.OpenPage) canvas.Text(OPENS_PAGE_GLYPH, canvas.IconFont(10), end -= 16, rowY, 16, ROW_HEIGHT, quiet, Canvas.ALIGN_CENTER);
             if (row.Choices is { } choices)
-                DrawChoices(canvas, rowY + (ROW_HEIGHT - CHOICE_HEIGHT) / 2, choices, row.Selected, palette, accent, ChoiceRight(canvas, row));
+                DrawChoices(canvas, rowY + (ROW_HEIGHT - CHOICE_HEIGHT) / 2, choices, row.Selected, palette, accent, ChoiceRight(canvas, row), ChoiceRoom(row));
             if (!row.ChoicesOnly)
             {
                 float labelX = x + (row.Glyph.Length == 0 ? PLAIN_LABEL_X : 52);
@@ -347,9 +348,9 @@ internal sealed unsafe class Panel
 
     /// <summary>The values of a choice side by side: the filled one is the current one, the others are what a click gets.</summary>
     /// <param name="right">Where the last value ends, in window units.</param>
-    public static void DrawChoices(Canvas canvas, float y, string[] choices, int selected, Palette palette, uint accent, float right = CHOICE_RIGHT)
+    public static void DrawChoices(Canvas canvas, float y, string[] choices, int selected, Palette palette, uint accent, float right = CHOICE_RIGHT, float most = float.MaxValue)
     {
-        (float X, float Width)[] places = ChoicePlaces(canvas, choices, right);
+        (float X, float Width)[] places = ChoicePlaces(canvas, choices, right, most);
         nint font = canvas.Font(CHOICE_FONT, semibold: false);
         // Outlined like the switch that is off, not filled: the other values keep the panel's own background under their text.
         canvas.StrokeRoundRect(places[0].X + 0.5f, y + 0.5f, places[^1].X + places[^1].Width - places[0].X - 1, CHOICE_HEIGHT - 1, 6, 1, palette.Secondary);
@@ -367,22 +368,27 @@ internal sealed unsafe class Panel
     }
 
     /// <summary>Where each value of a choice sits, in window units; the last one ends at <paramref name="right"/>, by default the panel's right padding.</summary>
-    public static (float X, float Width)[] ChoicePlaces(Canvas canvas, string[] choices, float right = CHOICE_RIGHT)
+    /// <param name="most">The room all values have together; when they need more, the space around each word shrinks.</param>
+    public static (float X, float Width)[] ChoicePlaces(Canvas canvas, string[] choices, float right = CHOICE_RIGHT, float most = float.MaxValue)
     {
         nint font = canvas.Font(CHOICE_FONT, semibold: false);
+        float[] words = [.. choices.Select(choice => MathF.Ceiling(canvas.Measure(choice, font)))];
+        float around = Math.Clamp(MathF.Floor((most - words.Sum()) / choices.Length), CHOICE_SPACE_LEAST, CHOICE_SPACE);
         var places = new (float, float)[choices.Length];
         float x = right;
-        for (int i = choices.Length - 1; i >= 0; i--)
-        {
-            float width = MathF.Ceiling(canvas.Measure(choices[i], font)) + 20;
-            places[i] = (x -= width, width);
-        }
+        for (int i = choices.Length - 1; i >= 0; i--) places[i] = (x -= words[i] + around, words[i] + around);
         return places;
     }
 
+    private const float CHOICE_SPACE = 20, CHOICE_SPACE_LEAST = 8;
+    // Choices that stand alone in a row keep the padding the other rows have.
+    private const float CHOICES_ALONE_MOST = WIDTH - 32;
+
+    private static float ChoiceRoom(PanelRow row) => row.ChoicesOnly ? CHOICES_ALONE_MOST : float.MaxValue;
+
     /// <summary>Where a row's last value ends: at the panel's right padding, or so that choices standing alone are centered.</summary>
     private static float ChoiceRight(Canvas canvas, PanelRow row) => row.ChoicesOnly
-        ? Scene.MARGIN + WIDTH / 2 + ChoicePlaces(canvas, row.Choices!).Sum(place => place.Width) / 2 : CHOICE_RIGHT;
+        ? Scene.MARGIN + WIDTH / 2 + ChoicePlaces(canvas, row.Choices!, most: CHOICES_ALONE_MOST).Sum(place => place.Width) / 2 : CHOICE_RIGHT;
 
     /// <summary>The value at a horizontal position, in window units; -1 when there is none there.</summary>
     public static int ChoiceAt((float X, float Width)[] places, float x) => Array.FindIndex(places, place => x >= place.X && x < place.X + place.Width);
@@ -421,7 +427,7 @@ internal sealed unsafe class Panel
         if (chosen.Choices is { } choices && _plain is not null)
         {
             // A click on a value picks it; a click beside them, like Enter, takes the next one.
-            int hit = ChoiceAt(ChoicePlaces(_plain, choices, ChoiceRight(_plain, chosen)), pointerX);
+            int hit = ChoiceAt(ChoicePlaces(_plain, choices, ChoiceRight(_plain, chosen), ChoiceRoom(chosen)), pointerX);
             choice = hit >= 0 ? hit : (chosen.Selected + 1) % choices.Length;
             if (choice == chosen.Selected) return;
         }

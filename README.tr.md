@@ -137,7 +137,9 @@ kodda reddedilir (`SettingsChannel.MaySend`). Uygulama fabrika ayarına döndür
 modu, yazılım güncelleme ve hata ayıklama komutlarını hiçbir zaman göndermez; arama sesini yalnız iki kulaklık da
 kulakta olmadığını bildirmişse başlatır.
 
-AirPods'a hiçbir şey göndermez, [AirPods](#airpods) bölümüne bak.
+Windows programı AirPods'a hiçbir şey göndermez. Linux programı AirPods'un kendi kanalında dört mesaj gönderir,
+başka her mesajı kodda reddeder (`Aap.MaySend`): selamlama, bilgisayarın neler yapabildiği, değişikliklerin
+bildirilmesi isteği ve tıkladığın dinleme modu. [AirPods](#airpods) bölümüne bak.
 
 ## Gizlilik
 
@@ -164,6 +166,11 @@ değiştiğinde günlüğe yazar. Yayının şifreli kısmını okumaz. Başka b
 yazmaz. "AirPods takılınca bağla" seçeneğinin açık olup olmadığı günlüğün yanındaki üçüncü küçük dosyada,
 `pods-auto` içinde durur. Bu seçenek açıkken uygulama, bir medya oturumu çalmaya başladığında ya da durduğunda
 Windows'tan haber alır. Bir şeyin çaldığını öğrenir, ne çaldığını öğrenmez.
+
+Linux'ta uygulama Apple'ın kulaklıklarını, sistemin Bluetooth hizmetinin eşleşmiş her cihaz için tuttuğu üretici
+ve ürün numarasından tanır. Kulaklık bağlıyken onun kendi kanalını açık tutar. Pil düzeylerini, her kulaklığın
+nerede olduğunu ve dinleme modunu günlüğe yazar. Kulaklığın başka her mesajının yalnız türü ve uzunluğu yazılır.
+Seri numaralarını taşıyan mesaj ve öteki cihazlarının adreslerini taşıyan mesajlar da bunlara dahildir.
 
 ## Kod imzalama politikası (Code signing policy)
 
@@ -227,7 +234,10 @@ sürümün her dosyası gibi onlar da `SHA256SUMS.txt` içinde listelenir ve der
 ## AirPods
 
 **Deneysel, gerçek AirPods ile hiç denenmedi:** elimizde AirPods yoktu. Bu bölüm başkalarının bulup
-yayınladıklarına bakılarak yazıldı ve yalnız Windows'ta çalışır.
+yayınladıklarına bakılarak yazıldı. Windows ve Linux AirPods'a farklı yoldan ulaşır, bu yüzden bölüm iki
+parçadır.
+
+### Windows'ta
 
 Bilgisayarla eşleşmiş AirPods ya da Beats bağlandığında BudsSwitch bağlandı kartını gösterir. Panoda iki
 kulaklığın ve kutunun pil düzeyi, hangisinin şarj olduğu ve kulaklığın takılı olup olmadığı görünür. Program
@@ -266,10 +276,39 @@ Bunun sonuçları:
   AirPods istenince geliyor mu, ve Apple'ın olmayan bir bilgisayar ona bağlıyken bağlantısı için ne diyor.
 - AirPods Max ve Beats bir çift AirPods olarak çizilir, tek pil düzeyi iki tarafta da gösterilir.
 
+### Linux'ta
+
+Linux, AirPods'un bağlı olduğu cihaz için tuttuğu kanalı bir programın açmasına izin verir. Sürücü ya da yönetici
+yetkisi gerekmez. Eşleşmiş AirPods bağlandığında Linux programı bu kanalı açar ve kulaklığın orada söylediklerini
+gösterir:
+
+- **Kesin pil düzeyleri.** İki kulaklığın ve kutunun düzeyi yüzde bir adımlarla, hangisinin şarj olduğuyla
+  birlikte görünür.
+- **Her kulaklığın yeri.** Takılı, takılı değil ya da kutuda.
+- **Gürültü denetimi.** Panonun ilk satırı AirPods'un bulunduğu modu gösterir ve değiştirir: Kapalı, Şeffaf mod,
+  Engelleme ve bu modu olan modellerde Uyarlanabilir (AirPods Pro 2 ve 3, gürültü engellemeli AirPods 4). Satır,
+  AirPods modunu bildirdikten sonra görünür. Gürültü denetimi olmayan AirPods hiç bildirmez. Satır, AirPods yeni
+  modu bildirdiğinde değişir. AirPods'un kabul etmediği bir mod satırı olduğu gibi bırakır.
+
+Program dört mesaj gönderir, başka mesaj göndermez: selamlama, bilgisayarın neler yapabildiği, değişikliklerin
+bildirilmesi isteği ve tıkladığın mod. Kanal açılmazsa ya da kapanırsa AirPods'un yalnız adı görünür. Kanal,
+AirPods yeniden bağlandığında ya da pano açıldığında bir kez daha denenir, en çok üç kez.
+
+Linux'ta henüz olmayanlar:
+
+- **Kart, "AirPods takılınca bağla" ve bu bilgisayarın medyası.** Bunlar yayını gerektirir, Linux programı
+  yayını dinlemiyor. AirPods'u sistemin Bluetooth ayarlarından ya da "Kulaklığı bu bilgisayara al" ile
+  bağlarsın.
+- **Cihazların arasında kendiliğinden geçiş (iPhone ile Mac arasındaki gibi).** AirPods bunu yalnız Apple'ın
+  üretici numarasını gösteren bir cihazla yapar. Linux'ta bu, sistemin Bluetooth ayar dosyasına eklenen bir
+  satırdır ve bilgisayarın her cihaza söylediğini değiştirir. Bunu bulan
+  [LibrePods](https://github.com/librepods-org/librepods), AirPods'un o zaman bağlantıyı kesebildiğini yazıyor.
+  BudsSwitch o dosyaya dokunmaz ve AirPods'u başka bir cihazdan alan mesajları göndermez.
+
 AirPods'un varsa dene ve bir [kayıt](https://github.com/furkanisikay/BudsSwitch/issues) aç: model, panonun
-gösterdiği ve aynı anda iPhone'un gösterdiği. Yayının yapısı ve her parçasının nereden okunduğu
-[docs/PROTOCOL.md](docs/PROTOCOL.md) içinde. Mac'te AirPods'un bunlara ihtiyacı yok. Linux'ta bu program
-AirPods'u henüz dinlemiyor, orada [LibrePods](https://github.com/librepods-org/librepods) çok daha fazlasını
+gösterdiği ve aynı anda iPhone'un gösterdiği. Yayının ve kanaldaki mesajların yapısı, her parçasının nereden
+okunduğuyla birlikte [docs/PROTOCOL.md](docs/PROTOCOL.md) içinde. Mac'te AirPods'un bunlara ihtiyacı yok.
+[LibrePods](https://github.com/librepods-org/librepods) Linux'ta ve Android'de AirPods ile çok daha fazlasını
 yapıyor.
 
 ## Linux ve macOS

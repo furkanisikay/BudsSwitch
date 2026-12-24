@@ -129,11 +129,9 @@ internal sealed class PodsEar
 
 #if DEBUG && !WINDOWS
     /// <summary>
-    /// Stand-ins the host check of the Linux and macOS program sets before the watcher starts: the paired
-    /// Apple headsets in place of the registry's, and what plays the air when listening begins.
+    /// A stand-in the host check of the Linux and macOS program sets before the watcher starts: what plays
+    /// the air when listening begins. Called with whether it is for a headset that is away.
     /// </summary>
-    internal static Dictionary<ulong, ushort>? CheckPaired;
-    /// <summary>Called when listening begins, with whether it is for a headset that is away.</summary>
     internal static Action<PodsEar, bool>? CheckListen;
     private bool _checkListening;
 
@@ -181,17 +179,15 @@ internal sealed class PodsEar
     }
 
     /// <summary>
-    /// The paired devices that name Apple as their maker, with the product number each gave Windows.
-    /// Windows keeps both in the names of a device's keys; nothing goes over the air.
+    /// The paired devices that name Apple as their maker, with the product number each gave the system.
+    /// Windows keeps both in the names of a device's keys, BlueZ in a device's Modalias; nothing goes over the air.
     /// </summary>
-    // ponytail: Windows only. On Linux BlueZ has the same two numbers in a device's Modalias.
     public static Dictionary<ulong, ushort> Paired()
     {
-#if DEBUG && !WINDOWS
-        if (CheckPaired is not null) return new(CheckPaired);
-#endif
+#if !WINDOWS
+        return Native.AppleHeadsets();
+#else
         var found = new Dictionary<ulong, ushort>();
-#if WINDOWS
         try
         {
             using RegistryKey? devices = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\BTHENUM");
@@ -207,9 +203,19 @@ internal sealed class PodsEar
         {
             Log.Write($"could not look for paired Apple headsets: {ex.Message}");
         }
-#endif
         return found;
+#endif
     }
+
+    /// <summary>
+    /// Reads the maker and product a device gave BlueZ, which writes them the way the kernel names devices:
+    /// "bluetooth:v004Cp200Ed0C68" (BlueZ's doc/org.bluez.Device.rst, Modalias).
+    /// </summary>
+    /// <returns>The product number when the maker is Apple, by its Bluetooth number, and the product one of its headsets, else null.</returns>
+    internal static ushort? ReadModalias(string modalias) =>
+        modalias.StartsWith("bluetooth:v004Cp", StringComparison.OrdinalIgnoreCase) && modalias.Length >= 20
+        && ushort.TryParse(modalias.AsSpan(16, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort product)
+        && (product & 0xFF00) == HEADSET_PRODUCTS ? product : null;
 
     /// <summary>
     /// Reads the two key names Windows gives a service of a paired device, as seen for Galaxy Buds on 12-15:

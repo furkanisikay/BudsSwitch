@@ -30,7 +30,32 @@ internal sealed partial class Bluez : IBluetooth
         public ulong Address;
         public string Name = "";
         public bool Paired, Connected;
+        /// <summary>The product number of one of Apple's headsets, from the device's Modalias; 0 for anything else.</summary>
+        public ushort AppleHeadset;
     }
+
+    /// <summary>sockaddr_l2 of the kernel's include/net/bluetooth/l2cap.h; the address has its lowest byte first.</summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    internal unsafe struct L2capAddress
+    {
+        public ushort Family, Psm;
+        public fixed byte Address[6];
+        public ushort ChannelId;
+        public byte AddressType, Padding;
+
+        public L2capAddress(ulong address, ushort psm)
+        {
+            (Family, Psm) = (AF_BLUETOOTH, psm);
+            for (int i = 0; i < 6; i++) Address[i] = (byte)(address >> (8 * i));
+        }
+    }
+
+    private const ushort AF_BLUETOOTH = 31;
+    private const int SOCK_SEQPACKET = 5, SOCK_CLOEXEC = 0x80000, BTPROTO_L2CAP = 0;
+
+    [LibraryImport("libc", SetLastError = true)] private static partial int socket(int family, int type, int protocol);
+    [LibraryImport("libc", SetLastError = true)] private static unsafe partial int connect(int socket, L2capAddress* address, uint length);
+    [LibraryImport("libc")] private static partial int close(int socket);
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Device> _devices = [];
@@ -124,6 +149,35 @@ internal sealed partial class Bluez : IBluetooth
         // Nobody waits for this socket any more; should BlueZ still bring it, it is closed again.
         if (profile is not null && arrival is not null) profile.GiveUp(path, arrival);
         return null;
+    }
+
+    public Dictionary<ulong, ushort> AppleHeadsets()
+    {
+        lock (_gate) return _devices.Values.Where(device => device is { Paired: true, AppleHeadset: not 0 }).ToDictionary(device => device.Address, device => device.AppleHeadset);
+    }
+
+    /// <summary>
+    /// A socket of the kernel's own, which a program may open to a device that is connected: BlueZ's
+    /// profile interface hands out serial channels only. The link is the one BlueZ holds, already encrypted.
+    /// </summary>
+    public unsafe IBluetoothChannel? OpenL2cap(ulong address, ushort psm, out int error)
+    {
+        int fd = socket(AF_BLUETOOTH, SOCK_SEQPACKET | SOCK_CLOEXEC, BTPROTO_L2CAP);
+        if (fd < 0)
+        {
+            error = Marshal.GetLastPInvokeError();
+            return null;
+        }
+        var target = new L2capAddress(address, psm);
+        // Waits until the headset has answered; the kernel gives up by itself after 40 seconds.
+        if (connect(fd, &target, (uint)sizeof(L2capAddress)) != 0)
+        {
+            error = Marshal.GetLastPInvokeError();
+            close(fd);
+            return null;
+        }
+        error = 0;
+        return new Channel(new SafeFileHandle(fd, ownsHandle: true));
     }
 
     public bool Connect(string deviceName)
@@ -311,6 +365,7 @@ internal sealed partial class Bluez : IBluetooth
                 if (properties.TryGetValue("Alias", out VariantValue alias) && alias.Type == VariantValueType.String) device.Name = alias.GetString();
                 if (properties.TryGetValue("Paired", out VariantValue paired) && paired.Type == VariantValueType.Bool) device.Paired = paired.GetBool();
                 if (properties.TryGetValue("Connected", out VariantValue connected) && connected.Type == VariantValueType.Bool) device.Connected = connected.GetBool();
+                if (properties.TryGetValue("Modalias", out VariantValue modalias) && modalias.Type == VariantValueType.String) device.AppleHeadset = PodsEar.ReadModalias(modalias.GetString()) ?? 0;
                 if (device.Connected != before) link = (device.Address, device.Connected);
             }
         }

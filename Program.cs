@@ -202,6 +202,10 @@ internal static unsafe partial class Program
                 _watcher!.OnPodsHeard(wParam);
                 return 0;
 
+            case BudsWatcher.MSG_PODS:
+                _watcher!.OnPodsMessage((int)wParam, lParam);
+                return 0;
+
             case PcMedia.MSG_PLAYING:
                 _watcher!.OnPcMedia(wParam != 0);
                 return 0;
@@ -334,19 +338,35 @@ internal static unsafe partial class Program
     internal static PanelRow[] Rows(BudsStatus? status, bool autostart, int page = BudsSetting.PAGE_MAIN, TakeState take = TakeState.Unavailable, bool? podsAuto = null) =>
         page != BudsSetting.PAGE_MAIN ? PageRows(status!, page) :
     [
+        // The earbuds' rows come first, the noise row where the panel's header makes room for it. They
+        // belong to the earbuds, so the app's own rows start a new group.
+        .. EarbudRows(status),
         .. take == TakeState.Unavailable ? [] : (PanelRow[])[new(PanelAction.Take, TAKE_GLYPH,
             take switch { TakeState.Asking => Texts.Connecting, TakeState.NoAnswer => Texts.TakeAgain, _ => Texts.TakeEarbuds }, Enabled: take != TakeState.Asking)],
-        .. podsAuto is { } auto ? (PanelRow[])[new(PanelAction.PodsAuto, TAKE_GLYPH, Texts.PodsAuto, auto)] : [],
-        // Offered only while the earbuds take the request. It belongs to them, so the app's own rows start a new group.
-        .. status is { Settings.Heard: false }
-            ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)] : [],
-        .. BudsSetting.Knows(status?.Settings?.Extended)
-            ? (PanelRow[])[new(PanelAction.OpenPage, EARBUD_SETTINGS_GLYPH, Texts.EarbudSettings, Id: BudsSetting.PAGE_EARBUDS)] : [],
-        new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings.Heard: false } || take != TakeState.Unavailable),
+        .. podsAuto is { } auto ? (PanelRow[])[new(PanelAction.PodsAuto, TAKE_GLYPH, Texts.PodsAuto, auto, StartsGroup: EarbudRows(status).Length > 0)] : [],
+        new(PanelAction.History, "", Texts.History, StartsGroup: (EarbudRows(status).Length > 0 && podsAuto is null) || take != TakeState.Unavailable),
         new(PanelAction.BluetoothSettings, "", Texts.BluetoothSettings, OpensElsewhere: true),
         new(PanelAction.Autostart, "", Texts.StartWithWindows, autostart, StartsGroup: true),
         new(PanelAction.Language, "", Texts.Language, Choices: Texts.LanguageNames, Selected: Texts.Turkish ? 0 : 1),
         new(PanelAction.Exit, "", Texts.Exit, StartsGroup: true),
+    ];
+
+    /// <summary>
+    /// The rows that set something on the earbuds, offered only while they take the request: Galaxy Buds on
+    /// their settings channel, an Apple headset on its own channel once it has said which mode it is in.
+    /// One without noise control never says so.
+    /// </summary>
+    private static PanelRow[] EarbudRows(BudsStatus? status) =>
+    [
+        .. status switch
+        {
+            { Model: 0, Settings.Heard: false } => (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)],
+            { Settings.Heard: false, Noise: { } mode } => [new(PanelAction.Noise, "", Texts.NoiseTitle,
+                Choices: Texts.PodsNoiseNames(Aap.HasAdaptive(status.Model) || mode == NoiseControl.Adaptive), Selected: (int)mode)],
+            _ => [],
+        },
+        .. BudsSetting.Knows(status?.Settings?.Extended)
+            ? (PanelRow[])[new(PanelAction.OpenPage, EARBUD_SETTINGS_GLYPH, Texts.EarbudSettings, Id: BudsSetting.PAGE_EARBUDS)] : [],
     ];
 
     private static void ShowMenu()
@@ -420,7 +440,8 @@ internal static unsafe partial class Program
         {
             case PanelAction.Noise:
                 // The row shows the new mode once the earbuds report it, not before.
-                _watcher.SendSetting(BudsSetting.SET_NOISE, [SettingsChannel.NoiseValue((NoiseControl)choice)]);
+                if (_watcher.Status is { Model: not 0 }) _watcher.SetPodsNoise((NoiseControl)choice);
+                else _watcher.SendSetting(BudsSetting.SET_NOISE, [SettingsChannel.NoiseValue((NoiseControl)choice)]);
                 return;
             case PanelAction.OpenPage:
                 OpenSettings();

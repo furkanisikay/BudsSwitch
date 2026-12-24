@@ -106,6 +106,8 @@ internal static unsafe partial class Native
     public const ushort AF_BTH = 32;
     public const int SOCK_STREAM = 1;
     public const int BTHPROTO_RFCOMM = 3;
+    /// <summary>Windows opens no such socket for a program (ws2bth.h has the number, the system has no user-mode L2CAP); Linux does.</summary>
+    public const int BTHPROTO_L2CAP = 0x0100;
     public const nint INVALID_SOCKET = -1;
 
     // ---- tray icon (shellapi.h) ----

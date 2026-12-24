@@ -22,6 +22,22 @@ internal interface IBluetooth
     /// <summary>Asks the system to connect a paired device, the way its own Bluetooth settings do.</summary>
     /// <returns>Whether the request went out.</returns>
     bool Connect(string deviceName);
+
+    /// <summary>The paired devices that name Apple as their maker and are headsets, with their product numbers; nothing goes over the air.</summary>
+    Dictionary<ulong, ushort> AppleHeadsets() => [];
+
+    /// <summary>
+    /// Opens an L2CAP channel to a connected device by its number (PSM), where the system lets a program
+    /// do that; blocks until it is open or refused. Each read of such a channel is one packet.
+    /// </summary>
+    /// <param name="error">Why it did not open, as an errno value.</param>
+    IBluetoothChannel? OpenL2cap(ulong address, ushort psm, out int error)
+    {
+        error = EOPNOTSUPP;
+        return null;
+    }
+
+    private const int EOPNOTSUPP = 95;
 }
 
 /// <summary>An open serial channel; one thread reads while another may send or close.</summary>
@@ -81,6 +97,9 @@ internal static unsafe partial class Native
 
     /// <summary>Asks the system to connect a paired device; false when there is no Bluetooth or no such device.</summary>
     internal static bool ConnectDevice(string deviceName) => Bluetooth()?.Connect(deviceName) ?? false;
+
+    /// <summary>The paired Apple headsets with their product numbers, as the system's Bluetooth knows them.</summary>
+    internal static Dictionary<ulong, ushort> AppleHeadsets() => Bluetooth()?.AppleHeadsets() ?? [];
 
     /// <summary>Tells the window what Windows tells it with a Bluetooth HCI event: a link came up or went down.</summary>
     private static void OnLink(ulong address, bool connected) => Dispatcher.UIThread.Post(() =>
@@ -206,11 +225,16 @@ internal static unsafe partial class Native
         }
     }
 
-    /// <summary>Opens the channel of the service the address names; the system looks the channel number up, as Windows does.</summary>
+    /// <summary>
+    /// Opens the channel of the service the address names; the system looks the channel number up, as
+    /// Windows does. An address with a port and no service names an L2CAP channel by its number.
+    /// </summary>
     public static int connect(nint socket, SOCKADDR_BTH* address, int length)
     {
         int error = ENODEV;
-        IBluetoothChannel? channel = Bluetooth()?.Open(address->Address, address->ServiceClassId, out error);
+        IBluetoothChannel? channel = address->Port != 0 && address->ServiceClassId == Guid.Empty
+            ? Bluetooth()?.OpenL2cap(address->Address, (ushort)address->Port, out error)
+            : Bluetooth()?.Open(address->Address, address->ServiceClassId, out error);
         if (channel is not null)
         {
             lock (_bluetoothGate)

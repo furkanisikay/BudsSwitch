@@ -125,8 +125,18 @@ internal static class SelfTest
             Program.Rows(null, autostart: false, podsAuto: true).Single(row => row.Action == PanelAction.PodsAuto).On == true
             && Program.Rows(null, autostart: false).All(row => row.Action != PanelAction.PodsAuto));
 
+#if WINDOWS
         // Whatever is paired with this computer: the look through Windows' registry must come back, with products that are numbers.
+        // On Linux and macOS the same look would start the system's Bluetooth, which a self-test leaves alone.
         Check("Paired_OnThisComputer_ComesBackWithProductNumbers", PodsEar.Paired().Values.All(product => product != 0));
+#endif
+        // The form BlueZ's documentation gives, with Apple's numbers and then Samsung's in it.
+        Check("ReadModalias_AppleHeadset_GivesItsProduct",
+            PodsEar.ReadModalias("bluetooth:v004Cp200Ed0C68") == 0x200E && PodsEar.ReadModalias("bluetooth:v004cp2014de38a") == 0x2014);
+        Check("ReadModalias_AnotherMakerAnApplePhoneOrAUsbNumber_IsNoAppleHeadset",
+            PodsEar.ReadModalias("bluetooth:v0075pA013d0001") is null && PodsEar.ReadModalias("bluetooth:v004Cp7306d1000") is null
+            && PodsEar.ReadModalias("usb:v05ACp200Ed0100") is null && PodsEar.ReadModalias("") is null && PodsEar.ReadModalias("bluetooth:v004Cp20") is null);
+        CheckHeadsetChannel();
 
         var ear = new PodsEar(0);
         ear.Expect(0x200E);
@@ -514,6 +524,87 @@ internal static class SelfTest
         Console.WriteLine(_failures == 0 ? "selftest: all checks passed" : $"selftest: {_failures} FAILED");
         return _failures;
     }
+
+    // What an Apple headset says on its own channel, and the four messages this app sends it. The first
+    // battery message is the one LibrePods' authors captured from AirPods Pro 2 (docs/AAP Definitions.md);
+    // the others were written here after their notes.
+    private static void CheckHeadsetChannel()
+    {
+        static byte[] Bytes(string hex) => Convert.FromHexString(hex.Replace(" ", ""));
+        const int IN_EAR = BudsProperties.PLACE_IN_EAR, IN_CASE = BudsProperties.PLACE_IN_CASE;
+
+        var pods = new PodsState();
+        Check("Read_BatteryMessageFromAirPodsPro2_GivesEachLevel",
+            pods.Read(Bytes("04 00 04 00 04 00 03 02 01 64 02 01 04 01 63 01 01 08 01 11 02 01"))
+            && pods is { Left: 99, Right: 100, Case: 17, ChargingLeft: true, ChargingRight: false, ChargingCase: false });
+        // The ears are told of the earbud with the microphone and of the other; the battery message named the right one first.
+        Check("Read_EarsAfterBattery_PutsTheFirstOnTheSideNamedFirst",
+            pods.Read(Bytes("04 00 04 00 06 00 00 02")) && pods is { PlaceRight: IN_EAR, PlaceLeft: IN_CASE });
+        Check("Read_BatteryNamesTheOtherEarbudFirst_TurnsTheEarsAround",
+            pods.Read(Bytes("04 00 04 00 04 00 02 04 01 63 02 01 02 01 64 02 01")) && pods is { PlaceLeft: IN_EAR, PlaceRight: IN_CASE, ChargingLeft: false, Case: 17 });
+        Check("Read_EarbudThatIsAway_HasNoLevel",
+            pods.Read(Bytes("04 00 04 00 04 00 02 04 01 63 02 01 02 01 00 04 01")) && pods is { Left: 99, Right: null });
+        Check("Read_ListeningMode_IsTakenOnceAndAnUnknownOneLeftOut",
+            pods.Read(Bytes("04 00 04 00 09 00 0D 03 00 00 00")) && pods.Noise == NoiseControl.Ambient && !pods.Read(Bytes("04 00 04 00 09 00 0D 03 00 00 00"))
+            && pods.Read(Bytes("04 00 04 00 09 00 0D 04 00 00 00")) && pods.Noise == NoiseControl.Adaptive
+            && !pods.Read(Bytes("04 00 04 00 09 00 0D 09 00 00 00")) && pods.Noise == NoiseControl.Adaptive);
+        Check("Read_AnotherSettingAShortMessageOrAForeignPacket_ChangesNothing",
+            !pods.Read(Bytes("04 00 04 00 09 00 28 01 00 00 00")) && !pods.Read(Bytes("01 00 04 00")) && !pods.Read([])
+            && !pods.Read(Bytes("04 00 04 00 04 00 03 02 01")) && !pods.Read(Bytes("04 00 04 00 06 00 00")) && pods is { Left: 99, Noise: NoiseControl.Adaptive });
+        Check("ToStatus_WhatTheChannelSaid_IsExactAndNotMarkedAsHeard",
+            pods.ToStatus("x", 0x2014) is { Name: "x", Model: 0x2014, BatteryLeft: 99, BatteryRight: null, OwnsAudio: null, Noise: NoiseControl.Adaptive,
+                Settings: { Heard: false, CaseBattery: 17, ChargingLeft: false, Extended: null } });
+
+        var early = new PodsState();
+        Check("Read_EarsBeforeAnyBattery_HaveNoSideUntilItComes",
+            !early.Read(Bytes("04 00 04 00 06 00 00 02")) && early is { PlaceLeft: null, PlaceRight: null }
+            && early.Read(Bytes("04 00 04 00 04 00 02 04 01 63 02 01 02 01 64 02 01")) && early is { PlaceLeft: IN_EAR, PlaceRight: IN_CASE });
+        var onePiece = new PodsState();
+        Check("Read_HeadsetInOnePiece_HasItsLevelAndPlaceOnBothSides",
+            onePiece.Read(Bytes("04 00 04 00 04 00 01 01 01 50 02 01")) && onePiece is { Left: 80, Right: 80, Case: null }
+            && onePiece.Read(Bytes("04 00 04 00 06 00 00 00")) && onePiece is { PlaceLeft: IN_EAR, PlaceRight: IN_EAR });
+
+        Check("NoiseFrame_EachMode_IsItsMessage",
+            Convert.ToHexString(Aap.NoiseFrame(NoiseControl.Off)) == "0400040009000D01000000" && Convert.ToHexString(Aap.NoiseFrame(NoiseControl.NoiseCancelling)) == "0400040009000D02000000"
+            && Convert.ToHexString(Aap.NoiseFrame(NoiseControl.Ambient)) == "0400040009000D03000000" && Convert.ToHexString(Aap.NoiseFrame(NoiseControl.Adaptive)) == "0400040009000D04000000");
+        Check("MaySend_TheFourMessages_AreAllowed",
+            Aap.MaySend(Aap.Handshake) && Aap.MaySend(Aap.Features) && Aap.MaySend(Aap.Notifications)
+            && Enum.GetValues<NoiseControl>().All(mode => Aap.MaySend(Aap.NoiseFrame(mode))));
+        // A mode that does not exist, the setting that claims the connection, the request for the keys, a new name, and a mode with something after it.
+        Check("MaySend_AnythingElse_IsRefused",
+            !Aap.MaySend(Bytes("04 00 04 00 09 00 0D 05 00 00 00")) && !Aap.MaySend(Bytes("04 00 04 00 09 00 0D 00 00 00 00"))
+            && !Aap.MaySend(Bytes("04 00 04 00 09 00 06 01 00 00 00")) && !Aap.MaySend(Bytes("04 00 04 00 30 00 05 00"))
+            && !Aap.MaySend(Bytes("04 00 04 00 1A 00 01 01 00 41")) && !Aap.MaySend(Bytes("04 00 04 00 09 00 0D 01 00 00 01")) && !Aap.MaySend([]));
+        // The message with the serial numbers: only its kind and length may reach the log.
+        Check("Describe_AnyPacket_ShowsKindAndLengthAndOfASettingItsValue",
+            Aap.Describe(Bytes("04 00 04 00 1D 00 02 D5 00 04 00 41 69 72 50 6F 64 73")) == "headset message 1D, 18 bytes"
+            && Aap.Describe(Bytes("04 00 04 00 09 00 0D 02 00 00 00")) == "headset setting 0D: 02" && Aap.Describe(Bytes("01 00 04 00 00 00 01")) == "headset packet, 7 bytes");
+
+        BudsStatus adaptive = pods.ToStatus("x", 0x2014);
+        Check("Rows_AppleHeadsetOnItsChannel_OffersItsModesFirstAndTheFourthWhereTheModelHasIt",
+            Program.Rows(adaptive, autostart: false)[0] is { Action: PanelAction.Noise, ChoicesOnly: true, Choices.Length: 4, Selected: (int)NoiseControl.Adaptive }
+            && Program.Rows(adaptive with { Model = 0x200E, Noise = NoiseControl.Ambient }, autostart: false)[0] is { Action: PanelAction.Noise, Choices.Length: 3, Selected: (int)NoiseControl.Ambient }
+            && Program.Rows(adaptive, autostart: false).All(row => row.Action != PanelAction.OpenPage));
+        // AirPods without noise control never name a mode.
+        Check("Rows_AppleHeadsetThatNamesNoMode_OffersNoNoiseRow",
+            Program.Rows(adaptive with { Noise = null }, autostart: false).All(row => row.Action != PanelAction.Noise));
+        Check("PodsNoiseNames_BothLanguages_HaveANameForEachMode",
+            Texts.PodsNoiseNames(adaptive: true).Length == Enum.GetValues<NoiseControl>().Length && Texts.PodsNoiseNames(adaptive: false).Length == 3);
+#if !WINDOWS
+        CheckL2capAddress();
+#endif
+    }
+
+#if !WINDOWS
+    // The address the Linux kernel takes for an L2CAP socket (sockaddr_l2 in include/net/bluetooth/l2cap.h):
+    // 14 bytes, the family, the channel's number, then the device's address with its lowest byte first.
+    private static unsafe void CheckL2capAddress()
+    {
+        var address = new Bluez.L2capAddress(0xA1B2C3D4E5F6, Aap.PSM);
+        Check("L2capAddress_ForTheKernel_HasItsLayout", sizeof(Bluez.L2capAddress) == 14
+            && Convert.ToHexString(new ReadOnlySpan<byte>(&address, sizeof(Bluez.L2capAddress))) == "1F00" + "0110" + "F6E5D4C3B2A1" + "0000" + "00" + "00");
+    }
+#endif
 
     // Sizes of the 64-bit Windows structures, worked out from the SDK headers; a wrong layout would
     // make Windows reject the call or read garbage.

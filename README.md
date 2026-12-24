@@ -141,7 +141,9 @@ earbuds read. Everything else is refused in code (`SettingsChannel.MaySend`). Th
 reset, a restart, pairing mode, a firmware update or any debug command, and it starts the search sound only when
 both earbuds have said they are not in an ear.
 
-To AirPods it sends nothing at all: see [AirPods](#airpods).
+To AirPods the Windows program sends nothing at all. The Linux program sends them four messages on their own
+channel and refuses every other one in code (`Aap.MaySend`): a greeting, what the computer can do, the request
+to be told of changes, and the listening mode you click. See [AirPods](#airpods).
 
 ## Privacy
 
@@ -166,6 +168,11 @@ strength of each, keeps the levels of the one it believes to be yours until the 
 when they change, and does not read the encrypted part. Nothing of another pair is kept or logged. Whether
 "Connect AirPods when worn" is on is kept in a third small file next to the log, `pods-auto`. While it is on,
 the app has Windows tell it when a media session starts or stops playing; it learns that one plays, not what.
+
+On Linux the app knows Apple's headsets from the maker and product numbers the system's Bluetooth service keeps
+for each paired device. While one is connected it holds the headset's own channel and logs the battery levels,
+where each earbud is and the listening mode. Every other message of the headset, the one with its serial
+numbers and those with the addresses of your other devices among them, is logged by its kind and length only.
 
 ## Code signing policy
 
@@ -229,7 +236,9 @@ carry a build attestation.
 ## AirPods
 
 **Experimental, and never tried with real AirPods:** none were at hand. This part is written after what other
-people found out and published, and it runs on Windows only.
+people found out and published. Windows and Linux reach AirPods in different ways, so it comes in two parts.
+
+### On Windows
 
 When AirPods or Beats that are paired with the PC connect to it, BudsSwitch shows its connect card and, in the
 panel, the levels of both earbuds and of the case, which of them is charging and whether an earbud is in an ear.
@@ -267,11 +276,38 @@ It sends them nothing. The numbers come from the short broadcast AirPods make fo
   about their connection while a computer that is not Apple's has them, was not tried.
 - AirPods Max and Beats are drawn as a pair of AirPods, with their one level shown twice.
 
+### On Linux
+
+Linux lets a program open the channel AirPods keep for the device they are connected to, without a driver and
+without root. When paired AirPods connect, the Linux program opens it and shows what they say there:
+
+- **Exact levels** of both earbuds and of the case, in single percent, and which of them is charging.
+- **Where each earbud is:** in an ear, out, or in the case.
+- **Noise control.** The panel's first row shows the mode AirPods are in and switches it: Off, Transparency,
+  Noise cancelling, and Adaptive on the models that have it (AirPods Pro 2 and 3, AirPods 4 with noise
+  cancelling). The row appears once the AirPods have named their mode; AirPods without noise control never do.
+  It changes when the AirPods report the new mode, so a mode they refuse leaves the row as it was.
+
+It sends four messages and no others: a greeting, what the computer can do, the request to be told of changes,
+and the mode you click. If the channel does not open or closes, nothing is shown of the AirPods but their name
+until they connect again or the panel is opened, which tries the channel once more, up to three times.
+
+Not there yet on Linux:
+
+- **The card, "Connect AirPods when worn" and this PC's media.** They need the broadcast, which the Linux
+  program does not listen for. AirPods connect when you pick them in the system's Bluetooth settings or with
+  "Bring earbuds to this PC".
+- **Moving between your devices by themselves, as between an iPhone and a Mac.** AirPods do that only with a
+  host that shows Apple's maker number. On Linux that is a line in the system's Bluetooth configuration that
+  changes what the computer tells every device; [LibrePods](https://github.com/librepods-org/librepods), where
+  it was found, warns that AirPods may then drop the connection. BudsSwitch does not change that file and does
+  not send the messages that claim the AirPods from another device.
+
 If you have AirPods, please try it and open an [issue](https://github.com/furkanisikay/BudsSwitch/issues) with
 the model, what the panel showed and what the iPhone showed at the same moment. [docs/PROTOCOL.md](docs/PROTOCOL.md)
-has the layout of the broadcast and where each part of it was read. On a Mac AirPods need none of this, and on
-Linux this program does not listen for them yet; [LibrePods](https://github.com/librepods-org/librepods) does
-far more there.
+has the layout of the broadcast and of the channel's messages, and where each part was read. On a Mac AirPods
+need none of this. [LibrePods](https://github.com/librepods-org/librepods) does far more with AirPods on Linux
+and Android.
 
 ## Linux and macOS
 

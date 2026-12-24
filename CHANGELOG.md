@@ -14,6 +14,11 @@ text of its release on GitHub.
   Noise control is not offered: Windows gives a program no way to that channel without a driver.
   Written after what others published and never tried with real AirPods; the README says what that means,
   and that another pair of the same model nearby can be mistaken for yours.
+- **AirPods on Linux, experimental.** Linux lets a program open the channel AirPods keep for their own
+  devices, so there the panel shows exact battery levels of both earbuds and of the case, where each earbud
+  is, and the noise control: Off, Transparency, Noise cancelling, and Adaptive on the models that have it.
+  Four messages go to the AirPods and no others. The card and "Connect AirPods when worn" are not on Linux
+  yet, and AirPods do not move between your devices by themselves. Never tried with real AirPods either.
 
 ## 1.2.0 (2026-12-15)
 

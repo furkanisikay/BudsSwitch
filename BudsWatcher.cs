@@ -30,9 +30,10 @@ internal sealed record BudsStatus(string Name, int? BatteryLeft, int? BatteryRig
 /// Waits for paired Galaxy Buds to connect to this PC, enables auto switch for it whenever a connection does
 /// not report the flag, and reports battery levels and audio switches.
 /// Nothing here polls Galaxy Buds: Windows tells the app window when a Bluetooth device connects or
-/// disconnects, and one thread sleeps in a read on the earbuds' channel. An Apple headset has no channel
-/// to sleep on: while one is connected, a timer has Windows listen for its advertisement now and then
-/// (see <see cref="PodsEar"/>). All state lives on the window's thread.
+/// disconnects, and one thread sleeps in a read on the earbuds' channel. An Apple headset has a channel
+/// to sleep on only where the system lets a program open it (see <see cref="Aap"/>; Windows does not):
+/// without it, a timer has the system listen for the headset's advertisement now and then while it is
+/// connected (see <see cref="PodsEar"/>). All state lives on the window's thread.
 /// </summary>
 internal sealed unsafe class BudsWatcher
 {
@@ -40,6 +41,12 @@ internal sealed unsafe class BudsWatcher
     public const uint MSG_OPENED = WM_APP + 1, MSG_STATUS = WM_APP + 2, MSG_CLOSED = WM_APP + 3;
     /// <summary>From the settings thread: what the session knows of the earbuds' settings has changed.</summary>
     public const uint MSG_SETTINGS = WM_APP + 4;
+    /// <summary>From the thread of an Apple headset's channel; wParam is the session id, lParam one of the PODS values.</summary>
+    public const uint MSG_PODS = WM_APP + 8;
+    private const nint PODS_CLOSED = 0, PODS_OPENED = 1, PODS_STATUS = 2, PODS_SETTLED = 4;
+    // LibrePods asks again when no battery level has come two seconds after its request.
+    private const int PODS_ANSWER_MS = 2000;
+    private const int PODS_CHANNEL_ATTEMPTS = 3;
 
     public const nuint CONNECT_TIMER = 10, RESYNC_TIMER = 11, ANSWER_TIMER = 12, TAKE_TIMER = 13, PODS_TIMER = 14;
     // An Apple headset is listened for this long, then left alone this long: scanning shares the radio with
@@ -88,9 +95,19 @@ internal sealed unsafe class BudsWatcher
         /// <summary>Set once the user has been told that a battery is low; one warning per connection.</summary>
         public bool LowKnown;
         public long OpenedAt;
-        /// <summary>The product number of an Apple headset, which is only heard (see <see cref="PodsEar"/>) and has no channel; 0 for Galaxy Buds.</summary>
+        /// <summary>The product number of an Apple headset; 0 for Galaxy Buds.</summary>
         public ushort Model;
         public long HeardAt;
+        /// <summary>
+        /// An Apple headset's own channel (see <see cref="Aap"/>) is open, or being opened; kept by the
+        /// window's thread. While it is not open the headset is only heard (see <see cref="PodsEar"/>).
+        /// </summary>
+        public bool Channel, Opening;
+        public int ChannelAttempts;
+        /// <summary>What the headset last said on its channel; written by the channel's thread.</summary>
+        public BudsStatus? Reported;
+        /// <summary>Set when the session is over, for a channel thread that has not opened its socket yet.</summary>
+        public volatile bool Ended;
         /// <summary>Closed by whichever thread swaps it for INVALID_SOCKET first.</summary>
         public nint Socket = INVALID_SOCKET;
         /// <summary>The settings channel; stays INVALID_SOCKET when another program has it.</summary>
@@ -246,7 +263,27 @@ internal sealed unsafe class BudsWatcher
         status is { PlaceLeft: not (null or BudsProperties.PLACE_IN_EAR), PlaceRight: not (null or BudsProperties.PLACE_IN_EAR) };
 
     private static string NameOf(NoiseControl? mode) =>
-        mode switch { NoiseControl.Ambient => "ambient sound", NoiseControl.NoiseCancelling => "noise cancelling", _ => "off" };
+        mode switch { NoiseControl.Ambient => "ambient sound", NoiseControl.NoiseCancelling => "noise cancelling", NoiseControl.Adaptive => "adaptive", _ => "off" };
+
+    /// <summary>
+    /// Asks the connected Apple headset for a listening mode, on its own channel. What is shown changes
+    /// when the headset reports the mode it took, which need not be the one asked for.
+    /// </summary>
+    public void SetPodsNoise(NoiseControl mode)
+    {
+        string what = $"listening mode {NameOf(mode)}";
+        if (_session is { Model: not 0, Channel: true } session && Volatile.Read(ref session.Socket) is var socket && socket != INVALID_SOCKET)
+            SendPods(session.Name, socket, Aap.NoiseFrame(mode), $"{what} asked", $"{what} NOT asked");
+        else Log.Write($"{what} NOT asked: the headset's channel is not open");
+    }
+
+    /// <summary>Sends an Apple headset one of the four messages this app sends it; see <see cref="Aap.MaySend"/>.</summary>
+    private static bool SendPods(string name, nint socket, ReadOnlySpan<byte> frame, string done, string failed)
+    {
+        if (Aap.MaySend(frame)) return Send(name, socket, frame, done, failed);
+        Log.Write($"{name}: {failed}: not a message this app sends");
+        return false;
+    }
 
     // The one place this app sends anything to the earbuds.
     private static bool Send(string name, nint socket, ReadOnlySpan<byte> frame, string done, string failed)
@@ -285,7 +322,12 @@ internal sealed unsafe class BudsWatcher
         {
             // No channel ends when an Apple headset goes without a word, after sleep for one.
             if (!IsConnected(pods.Address)) EndPods();
-            else if (!_podsStretch) ListenForPods(pods);
+            else
+            {
+                if (!_podsStretch && !pods.Channel) ListenForPods(pods);
+                // A channel that did not open, or closed while the headset stayed, gets another try.
+                OpenPodsChannel(pods);
+            }
         }
         // A session that is running or about to be retried already covers the connection.
         if (_session is not null || _pendingAddress != 0) return;
@@ -477,7 +519,7 @@ internal sealed unsafe class BudsWatcher
             Log.Write($"{session.Name}: settings message {string.Join(", ", known!.Pending.Select(sent => sent.Message))} not answered");
             if (Status is { } shown) SetStatus(shown with { Settings = expired });
         }
-        else if (id == PODS_TIMER && _session is { Model: not 0 } pods)
+        else if (id == PODS_TIMER && _session is { Model: not 0, Channel: false } pods)
         {
             if (!_podsStretch)
             {
@@ -658,9 +700,173 @@ internal sealed unsafe class BudsWatcher
         KillTimer(_window, PODS_TIMER);
         _podsStretch = false;
         _pods.Stop();
+        if (_session is { } session)
+        {
+            session.Ended = true;
+            CloseSocket(session);
+        }
         _session = null;
         SetStatus(null);
     }
+
+    /// <summary>
+    /// Opens the headset's own channel on another thread, where the system lets a program do that. Windows
+    /// does not: a program gets no L2CAP there (tried on 12-15, see "AirPods" in docs/PROTOCOL.md), and
+    /// nothing is asked of it.
+    /// </summary>
+    private void OpenPodsChannel(Session session)
+    {
+        if (!_opensHeadsetChannel || session.Channel || session.Opening || session.ChannelAttempts >= PODS_CHANNEL_ATTEMPTS) return;
+        session.Opening = true;
+        session.ChannelAttempts++;
+        nint window = _window;
+        new Thread(() => RunPods(session, window)) { IsBackground = true, Name = "headset channel" }.Start();
+    }
+
+#if WINDOWS
+    private static readonly bool _opensHeadsetChannel = false;
+#else
+    private static readonly bool _opensHeadsetChannel = true;
+#endif
+
+    /// <summary>Handles <see cref="MSG_PODS"/>, the messages of the thread that holds an Apple headset's channel.</summary>
+    public void OnPodsMessage(int sessionId, nint what)
+    {
+        if (_session is not { Model: not 0 } session || session.Id != sessionId) return;
+        if (what == PODS_OPENED)
+        {
+            (session.Channel, session.Opening) = (true, false);
+            // The channel says more than the advertisement does, and listening shares the radio with the sound.
+            KillTimer(_window, PODS_TIMER);
+            _podsStretch = false;
+            _pods.Stop();
+        }
+        else if (what == PODS_CLOSED)
+        {
+            bool open = session.Channel;
+            (session.Channel, session.Opening) = (false, false);
+            // The headset is still connected, or its link would have ended the session: it is heard again.
+            if (open && !_podsStretch) ListenForPods(session);
+        }
+        else if (Volatile.Read(ref session.Reported) is { } status)
+        {
+            SetStatus(status);
+            Tell(session, status, settled: (what & PODS_SETTLED) != 0, switchedHere: false);
+        }
+    }
+
+    /// <summary>The headset's channel thread: opens the channel, greets, and sleeps in a read until the headset says something.</summary>
+    private static void RunPods(Session session, nint window)
+    {
+        try
+        {
+            nint socket = Native.socket(AF_BTH, SOCK_STREAM, BTHPROTO_L2CAP);
+            if (socket == INVALID_SOCKET)
+            {
+                Log.Write($"{session.Name}: no socket for the headset's channel, error {Marshal.GetLastPInvokeError()}");
+                return;
+            }
+            Volatile.Write(ref session.Socket, socket);
+            var address = new SOCKADDR_BTH { AddressFamily = AF_BTH, Address = session.Address, Port = Aap.PSM };
+            if (connect(socket, &address, sizeof(SOCKADDR_BTH)) != 0)
+            {
+                Log.Write($"{session.Name}: the headset's own channel did not open, error {Marshal.GetLastPInvokeError()}; it is only heard");
+                return;
+            }
+            // The session ended while the channel was opening, and nobody else knows of this socket.
+            if (session.Ended) return;
+            Log.Write($"{session.Name}: the headset's own channel is open");
+            PostMessageW(window, MSG_PODS, session.Id, PODS_OPENED);
+            ReadPods(session, socket, window);
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"ERROR (headset channel): {ex}");
+        }
+        finally
+        {
+            CloseSocket(session);
+            PostMessageW(window, MSG_PODS, session.Id, PODS_CLOSED);
+        }
+    }
+
+    private static void ReadPods(Session session, nint socket, nint window)
+    {
+        if (!SendPods(session.Name, socket, Aap.Handshake, "greeted", "NOT greeted")) return;
+        SendPods(session.Name, socket, Aap.Features, "told what this computer can do", "NOT told what this computer can do");
+        SendPods(session.Name, socket, Aap.Notifications, "asked to be told of changes", "NOT asked to be told of changes");
+
+        // One read is one message: the channel keeps their borders.
+        byte* packet = stackalloc byte[READ_CHUNK_BYTES];
+        var state = new PodsState();
+        bool settled = false;
+        long settleAt = Environment.TickCount64 + PODS_ANSWER_MS;
+        while (true)
+        {
+            if (!settled)
+            {
+                long wait = settleAt - Environment.TickCount64;
+                if (wait > 0)
+                {
+                    var read = new FD_SET_ONE { Count = 1, Socket = socket };
+                    var timeout = new TIMEVAL { Seconds = (int)(wait / 1000), Microseconds = (int)(wait % 1000) * 1000 };
+                    int ready = select(0, &read, null, null, &timeout);
+                    if (ready < 0)
+                    {
+                        Log.Write($"{session.Name}: the headset's channel closed, error {Marshal.GetLastPInvokeError()}");
+                        return;
+                    }
+                    if (ready == 0) continue;
+                }
+                else
+                {
+                    settled = true;
+                    if (state is { Left: null, Right: null })
+                        SendPods(session.Name, socket, Aap.Notifications, "asked again to be told of changes", "NOT asked again to be told of changes");
+                    Post();
+                    continue;
+                }
+            }
+
+            int count = recv(socket, packet, READ_CHUNK_BYTES, 0);
+            if (count <= 0)
+            {
+                Log.Write(count == 0
+                    ? $"{session.Name}: the headset's channel was closed by the headset"
+                    : $"{session.Name}: the headset's channel closed, error {Marshal.GetLastPInvokeError()}");
+                return;
+            }
+            var message = new ReadOnlySpan<byte>(packet, count);
+            var levels = (state.Left, state.Right, state.Case);
+            var places = (state.PlaceLeft, state.PlaceRight);
+            NoiseControl? noise = state.Noise;
+            bool changed = state.Read(message);
+            Log.Write($"{Log.DIAGNOSTIC}{Aap.Describe(message)}");
+            if ((state.Left, state.Right, state.Case) != levels)
+                Log.Write($"{session.Name}: battery left {state.Left?.ToString() ?? "-"}, right {state.Right?.ToString() ?? "-"}, case {state.Case?.ToString() ?? "-"}");
+            // The history reads this line to tell earbuds put away from a link that dropped.
+            if ((state.PlaceLeft, state.PlaceRight) != places)
+                Log.Write($"{session.Name}: left {Place(state.PlaceLeft)}, right {Place(state.PlaceRight)}");
+            if (state.Noise != noise) Log.Write($"{session.Name}: noise control: {NameOf(state.Noise)}");
+            if (changed) Post();
+        }
+
+        void Post()
+        {
+            Volatile.Write(ref session.Reported, state.ToStatus(session.Name, session.Model));
+            PostMessageW(window, MSG_PODS, session.Id, PODS_STATUS | (settled ? PODS_SETTLED : 0));
+        }
+    }
+
+    private static string Place(int? place) => place switch
+    {
+        BudsProperties.PLACE_IN_EAR => "in ear",
+        BudsProperties.PLACE_OUT => "out",
+        BudsProperties.PLACE_IN_OPEN_CASE => "in open case",
+        BudsProperties.PLACE_IN_CASE => "in case",
+        null => "-",
+        _ => $"state {place}",
+    };
 
     /// <summary>The name of a paired pair to offer or to ask over: Galaxy Buds before an Apple headset.</summary>
     /// <param name="galaxyOnly">For what only Galaxy Buds do; null when none is paired.</param>
@@ -718,7 +924,7 @@ internal sealed unsafe class BudsWatcher
         ListenWhileAway();
         if (_apple.TryGetValue(address, out ushort model))
         {
-            // Nothing is opened to an Apple headset and nothing is sent to it: it is only heard.
+            // An Apple headset is heard; where the system can open its own channel, it is read there as well.
             session.Model = model;
             session.OpenedAt = Environment.TickCount64;
             _sawDisconnected = false;
@@ -732,6 +938,7 @@ internal sealed unsafe class BudsWatcher
             if (carried is not null) session.HeardAt = now;
             SetStatus(carried ?? new BudsStatus(session.Name, null, null, null) { Model = model });
             ListenForPods(session);
+            OpenPodsChannel(session);
             return;
         }
         nint window = _window;
@@ -1084,16 +1291,6 @@ internal sealed unsafe class BudsWatcher
             accountWritten = true;
             if (Send(Smep.AccountFrame(KnownAccount), "account value written", "account value NOT written")) session.Account = KnownAccount;
         }
-
-        static string Place(int? place) => place switch
-        {
-            BudsProperties.PLACE_IN_EAR => "in ear",
-            BudsProperties.PLACE_OUT => "out",
-            BudsProperties.PLACE_IN_OPEN_CASE => "in open case",
-            BudsProperties.PLACE_IN_CASE => "in case",
-            null => "-",
-            _ => $"state {place}",
-        };
 
         void Post(int flags) => PostMessageW(window, MSG_STATUS, session.Id, Pack(properties, ownsAudio, flags));
     }
