@@ -129,14 +129,27 @@ jobs:
           grep -qx "smep FC0B00014304030400000B021EAFCC" "$RUNNER_TEMP/inside.txt"
           grep -qx "smep FC0600014400029B97CC" "$RUNNER_TEMP/inside.txt"
 
-      # A pair of AirPods and the air around them, played inside the program (portable/FakePods.cs): the
-      # watcher's way with a headset it only hears. Nothing of real AirPods, and nothing may be asked of them.
+      # A pair of AirPods, the air around them and their own channel, played inside the program
+      # (portable/FakePods.cs): the watcher's way with a headset it only hears, and then with one whose channel
+      # opens. Nothing of real AirPods. No serial channel may be asked of them, and on their own channel
+      # nothing but the four messages of Aap.MaySend.
       - name: Hear stand-in AirPods inside the program
         shell: bash
         run: |
           set -o pipefail
           dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/with-airpods" pods | tee "$RUNNER_TEMP/pods.txt"
           ! grep -q "channel asked" "$RUNNER_TEMP/pods.txt"
+          ! grep -q "unexpected message" "$RUNNER_TEMP/pods.txt"
+          grep -q "headset's own channel: opened" "$RUNNER_TEMP/pods.txt"
+
+      # The call that opens that channel on a real system goes to the kernel, which this machine has and a
+      # radio it has not. Told, not judged: "error 113" (no route) means the kernel took the call and the
+      # address in its layout, "error 97" that this kernel has no Bluetooth at all and nothing was learned.
+      - name: Ask the kernel for the channel AirPods have
+        if: runner.os == 'Linux'
+        run: |
+          sudo modprobe bluetooth || echo "no Bluetooth module to load"
+          dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/l2cap" l2cap
 
       # Once more with the system's own tray and windows, which is where macOS differed before.
       - name: Connect to stand-in earbuds inside the program, on the desktop

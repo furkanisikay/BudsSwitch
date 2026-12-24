@@ -32,6 +32,17 @@ internal static unsafe partial class Program
         // to them. That is meant for checks/fake-bluez.py on a bus of its own, never for someone's real earbuds.
         // With "fake" as well, the stand-in is inside this program (FakeEarbuds.cs) and no system's Bluetooth is asked at all.
         // With "pods" the stand-in is a pair of AirPods and the air around them (FakePods.cs).
+        // With "l2cap" alone, on Linux: asks the kernel for the kind of channel AirPods have, to an address
+        // nobody has, and tells the kernel's answer. Meant for a machine without a radio: there the answer
+        // shows whether the kernel knows the call (no route to the device) or not (no such address family).
+        if (args.Contains("l2cap"))
+        {
+            if (!OperatingSystem.IsLinux()) return 1;
+            IBluetoothChannel? channel = new Bluez().OpenL2cap(FakePods.PODS, Aap.PSM, out int answer);
+            channel?.Close();
+            Console.WriteLine($"l2cap: the kernel's answer to opening channel {Aap.PSM:X4}: {(channel is null ? $"error {answer}" : "open")}");
+            return 0;
+        }
         FakePods? pods = args.Contains("pods") ? new FakePods() : null;
         if (pods is not null)
         {

@@ -411,7 +411,10 @@ They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing fo
   pair once it is connected (if it does not, the pair was taken off a phone for nothing), whether Windows'
   media controls raise their events in this program (they were asked here while nothing played), and every
   number in the section above.
-- The headset's own channel on Linux: whether the kernel's socket opens to real AirPods next to BlueZ's own
+- The headset's own channel on Linux. What ran: on 12-24, on a Linux kernel without a radio (6.18 under
+  WSL), the program's call to open channel 0x1001 to an address nobody has came back with error 113, no
+  route to the device, the same answer Python's own L2CAP socket got there; so the kernel takes the call and
+  the address in the layout it is given. What did not: whether the socket opens to real AirPods next to BlueZ's own
   profiles, whether they answer the three messages sent in a row (LibrePods' Linux program waits for an answer
   between them, its Android program does not), every byte of what they then say, whether a mode they are asked
   for is taken, which models name a mode at all, whether Beats have the channel, and what BlueZ writes as the
