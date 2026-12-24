@@ -37,10 +37,14 @@ internal static class Texts
     public static string SwitchedToThisPc => _turkish ? "Ses bu bilgisayara geçti" : "Audio switched to this PC";
     public static string Case => _turkish ? "Kutu" : "Case";
     public static string NoiseTitle => _turkish ? "Gürültü denetimi" : "Noise control";
-    /// <summary>In the order of <see cref="NoiseControl"/>.</summary>
+    /// <summary>In the order of <see cref="NoiseControl"/>, without adaptive.</summary>
     public static string[] NoiseNames => _turkish ? NOISE_NAMES_TR : NOISE_NAMES_EN;
     private static readonly string[] NOISE_NAMES_TR = ["Kapalı", "Ortam sesi", "Gürültü engelleme"];
     private static readonly string[] NOISE_NAMES_EN = ["Off", "Ambient sound", "Noise cancelling"];
+    /// <summary>All four, for the row while adaptive is on; the full names of four modes are wider than the panel.</summary>
+    public static string[] FourNoiseNames => _turkish ? FOUR_NOISE_NAMES_TR : FOUR_NOISE_NAMES_EN;
+    private static readonly string[] FOUR_NOISE_NAMES_TR = ["Kapalı", "Ortam", "Engelleme", "Uyarlanabilir"];
+    private static readonly string[] FOUR_NOISE_NAMES_EN = ["Off", "Ambient", "Cancelling", "Adaptive"];
     public static string Charging => _turkish ? "Şarj oluyor" : "Charging";
 
     public static string EarbudSettings => _turkish ? "Kulaklık ayarları" : "Earbud settings";
@@ -163,6 +167,7 @@ internal static class Texts
     {
         NoiseControl.Ambient => _turkish ? "Ortam sesi açık" : "Ambient sound on",
         NoiseControl.NoiseCancelling => _turkish ? "Gürültü engelleme açık" : "Noise cancelling on",
+        NoiseControl.Adaptive => _turkish ? "Uyarlanabilir gürültü denetimi açık" : "Adaptive noise control on",
         NoiseControl.Off => _turkish ? "Gürültü denetimi kapalı" : "Noise control off",
         _ => "",
     };

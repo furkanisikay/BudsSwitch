@@ -295,7 +295,9 @@ internal sealed unsafe class SettingsWindow
     {
         NoiseControl? now = status.Noise, then = before is null ? now : before.Noise ?? now;
         Control first = controls[PAGE_COUNT];
-        if (now is { } mode)
+        // Adaptive has no picture here; the mark is away while it is on and comes back in place.
+        if (then == NoiseControl.Adaptive) then = now;
+        if (now is { } mode and not NoiseControl.Adaptive)
             Mark(canvas, first.X + ((int)then! + ((int)mode - (int)then!) * moved) * (first.Width + TILE_GAP), first.Y, first.Width, first.Height, 10, look, palette, accent);
         int asked = Array.FindLast(status.Settings!.Pending, sent => sent.Message == BudsSetting.SET_NOISE) is { Payload: [byte value] } ? value : -1;
         for (int i = 0; i < 3; i++)

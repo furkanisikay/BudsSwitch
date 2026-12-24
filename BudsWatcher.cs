@@ -203,7 +203,7 @@ internal sealed unsafe class BudsWatcher
         status is { PlaceLeft: not (null or BudsProperties.PLACE_IN_EAR), PlaceRight: not (null or BudsProperties.PLACE_IN_EAR) };
 
     private static string NameOf(NoiseControl? mode) =>
-        mode switch { NoiseControl.Ambient => "ambient sound", NoiseControl.NoiseCancelling => "noise cancelling", _ => "off" };
+        mode switch { NoiseControl.Ambient => "ambient sound", NoiseControl.NoiseCancelling => "noise cancelling", NoiseControl.Adaptive => "adaptive", _ => "off" };
 
     // The one place this app sends anything to the earbuds.
     private static bool Send(string name, nint socket, ReadOnlySpan<byte> frame, string done, string failed)

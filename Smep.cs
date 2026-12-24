@@ -42,7 +42,8 @@ internal static class SettingsChannel
 
     public static byte Message(ReadOnlySpan<byte> frame) => frame[3];
 
-    public static byte NoiseValue(NoiseControl mode) => (byte)(mode switch { NoiseControl.NoiseCancelling => 1, NoiseControl.Ambient => 2, _ => 0 });
+    public static byte NoiseValue(NoiseControl mode) =>
+        (byte)(mode switch { NoiseControl.NoiseCancelling => 1, NoiseControl.Ambient => 2, NoiseControl.Adaptive => 3, _ => 0 });
 
     /// <summary>The only messages this app sends on the channel: settings, the search sound and the fit test.</summary>
     public static bool MaySend(byte message, ReadOnlySpan<byte> payload) =>
@@ -141,8 +142,8 @@ internal sealed record BudsSettings(byte[]? Confirmed = null, int? CaseBattery =
     public bool Awaits(byte message) => Array.Exists(Pending, sent => sent.Message == message);
 }
 
-/// <summary>What the earbuds do with the sound around the wearer.</summary>
-internal enum NoiseControl { Off, Ambient, NoiseCancelling }
+/// <summary>What the earbuds do with the sound around the wearer. Buds2 Pro have no adaptive mode.</summary>
+internal enum NoiseControl { Off, Ambient, NoiseCancelling, Adaptive }
 
 /// <summary>Values the earbuds report in property frames. Null until the earbuds have sent them.</summary>
 internal sealed class BudsProperties
@@ -155,12 +156,13 @@ internal sealed class BudsProperties
     public int? PlaceLeft { get; private set; }
     public int? PlaceRight { get; private set; }
 
-    /// <summary>Null until the earbuds have said whether ambient sound or noise cancelling is on.</summary>
-    public NoiseControl? Noise => (_noiseCancelling, _ambient) switch
+    /// <summary>Null until the earbuds have said which of their noise controls is on.</summary>
+    public NoiseControl? Noise => (_noiseCancelling, _ambient, _adaptive) switch
     {
-        (null, null) => null,
-        (true, _) => NoiseControl.NoiseCancelling,
-        (_, true) => NoiseControl.Ambient,
+        (null, null, null) => null,
+        (true, _, _) => NoiseControl.NoiseCancelling,
+        (_, true, _) => NoiseControl.Ambient,
+        (_, _, true) => NoiseControl.Adaptive,
         _ => NoiseControl.Off,
     };
 
@@ -170,13 +172,15 @@ internal sealed class BudsProperties
 
     public static bool IsInCase(int? place) => place is PLACE_IN_OPEN_CASE or PLACE_IN_CASE;
 
-    private bool? _noiseCancelling, _ambient;
+    private bool? _noiseCancelling, _ambient, _adaptive;
 
     private const int PROPERTY_PLACE_LEFT = 0x0206;
     private const int PROPERTY_PLACE_RIGHT = 0x0207;
     // Seen on 12-10: the phone switching to noise cancelling sends cancelling 1 with ambient 0, switching back the reverse.
     private const int PROPERTY_NOISE_CANCELLING = 0x020C;
     private const int PROPERTY_AMBIENT = 0x020D;
+    // Seen on Buds3 Pro on 12-24: picking adaptive on the phone sends this as 1 with the two above 0, leaving it sends 0.
+    private const int PROPERTY_ADAPTIVE = 0x022F;
     private const int PROPERTY_BATTERY_LEFT = 0x0208;
     private const int PROPERTY_BATTERY_RIGHT = 0x0209;
     private const int PROPERTY_CONNECTED_DEVICES = 0x021F;
@@ -211,6 +215,9 @@ internal sealed class BudsProperties
                 return true;
             case PROPERTY_AMBIENT when (value != 0) != _ambient:
                 _ambient = value != 0;
+                return true;
+            case PROPERTY_ADAPTIVE when (value != 0) != _adaptive:
+                _adaptive = value != 0;
                 return true;
             default:
                 return false;
