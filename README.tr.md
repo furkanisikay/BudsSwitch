@@ -252,7 +252,7 @@ Bunun sonuçları:
 - **Başkasının AirPods'unu gösterebilir.** Yayın kulaklığın kime ait olduğunu söylemez. BudsSwitch yalnız senin
   kulaklığın bağlıyken, birkaç saniyelik aralıklarla dinler ve aynı modelden en güçlü duyduğu çifte inanır.
   Bilgisayara seninkinden yakın duran aynı model bir çift seninki sanılır.
-- **Gürültü kontrolü ve ayarlar yok.** AirPods bunları Windows'un yalnız sürücülere açtığı bir Bluetooth
+- **Gürültü denetimi ve ayarlar yok.** AirPods bunları Windows'un yalnız sürücülere açtığı bir Bluetooth
   kanalından alır. Windows'ta bunları sunan programlar, Windows'un test kipini isteyen bir sürücü kurar.
   BudsSwitch sürücü kurmaz. Modu kulaklığın sapından değiştirirsin.
 - **Bağlantıyı kulaklık kurmaz, bilgisayar ister.** Galaxy Buds otomatik geçiş işaretini aldıktan sonra
@@ -282,7 +282,7 @@ Bunun sonuçları:
 
 ### Linux'ta
 
-Linux, AirPods'un bağlı olduğu cihaz için tuttuğu kanalı bir programın açmasına izin verir. Sürücü ya da yönetici
+Linux'ta bir program, AirPods'un pil ve mod bilgisini verdiği kanala doğrudan bağlanabilir. Sürücü ya da yönetici
 yetkisi gerekmez. Eşleşmiş AirPods bağlandığında Linux programı bu kanalı açar ve kulaklığın orada söylediklerini
 gösterir:
 
@@ -292,7 +292,7 @@ gösterir:
 - **Gürültü denetimi.** Panonun ilk satırı AirPods'un bulunduğu modu gösterir ve değiştirir: Kapalı, Şeffaf mod,
   Engelleme ve bu modu olan modellerde Uyarlanabilir (AirPods Pro 2 ve 3, gürültü engellemeli AirPods 4). Satır,
   AirPods modunu bildirdikten sonra görünür. Gürültü denetimi olmayan AirPods hiç bildirmez. Satır, AirPods yeni
-  modu bildirdiğinde değişir. AirPods'un kabul etmediği bir mod satırı olduğu gibi bırakır.
+  modu bildirdiğinde değişir. AirPods modu kabul etmezse satır değişmez.
 
 Program dört mesaj gönderir, başka mesaj göndermez: selamlama, bilgisayarın neler yapabildiği, değişikliklerin
 bildirilmesi isteği ve tıkladığın mod. Kanal açılmazsa ya da kapanırsa AirPods Windows'taki gibi yayınından
@@ -325,7 +325,7 @@ yapıyor.
 
 ## Linux ve macOS
 
-**Linux ve macOS programları deneyseldir.** Yukarıda anlatılan her şey Windows programı içindir ve gerçek
+**Linux ve macOS programları deneyseldir.** [Linux'ta AirPods](#linuxta) dışında yukarıda anlatılan her şey Windows programı içindir ve gerçek
 kulaklıkla kullanılmış tek program odur. İkisi de 1.2.0'dan itibaren her sürümde yer alır. macOS uygulaması
 imzalıdır ve Apple'ın noter onayından geçmiştir. İkisini de gerçek kulaklıkla deneyen olmadı.
 
@@ -382,8 +382,9 @@ bunların hiçbiri gösterilmedi: orada kanal açan hiçbir çağrı bugüne kad
 [portable](portable) klasörü Windows programındaki pencereleri, çizimi ve protokol kodunu olduğu gibi derler.
 Windows'tan farkları:
 
-- **"Bağlan" kartı yok.** Program kulaklığın yayınını dinlemez. "Kulaklığı bu bilgisayara al" satırı vardır ve
-  sistemden kulaklığı bağlamasını ister.
+- **Galaxy Buds için "Bağlan" kartı yok.** Program Galaxy Buds'ın yayınını dinlemez. "Kulaklığı bu bilgisayara
+  al" satırı vardır ve sistemden kulaklığı bağlamasını ister. AirPods için Linux programı yayını dinler ve kartı
+  gösterir, [Linux'ta AirPods](#linuxta) bölümüne bak.
 - **Tepsi simgesi masaüstüne bağlı.** GNOME, AppIndicator eklentisi olmadan simge göstermez. macOS'te tıklama
   panoyu açmaz, bir menü açar. Program çalışırken onu yeniden başlatmak her yerde panoyu açar ve simgenin
   menüsünde "Panoyu aç" satırı vardır.

@@ -322,7 +322,7 @@ and Android.
 
 ## Linux and macOS
 
-**The Linux and macOS programs are experimental.** Everything above is about the Windows program, the only one
+**The Linux and macOS programs are experimental.** Everything above, except [AirPods on Linux](#on-linux), is about the Windows program, the only one
 that has been used with real earbuds. Both are in each release from 1.2.0 on, and the macOS app is signed and
 notarized by Apple. Nobody has tried either with real earbuds.
 
@@ -379,8 +379,9 @@ against a device.
 The folder [portable](portable) builds the same windows, the same drawing and the same protocol code as the
 Windows program. What is different from Windows:
 
-- **No Connect card.** The program does not listen for the earbuds' advertisement. "Bring earbuds to this PC"
-  is there and asks the system to connect them.
+- **No Connect card for Galaxy Buds.** The program does not listen for their advertisement. "Bring earbuds to
+  this PC" is there and asks the system to connect them. For AirPods the Linux program does listen, and has
+  the card: see [AirPods on Linux](#on-linux).
 - **The tray icon depends on the desktop.** GNOME shows none without the AppIndicator extension; on macOS a
   click opens a menu, not the panel. Starting the program again while it runs opens the panel everywhere, and
   the icon's menu has "Open panel".
