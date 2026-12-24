@@ -294,7 +294,7 @@ internal static unsafe partial class Program
         for (int i = 0; i < BudsSetting.ALL.Length; i++)
         {
             BudsSetting setting = BudsSetting.ALL[i];
-            if (setting.Page != page) continue;
+            if (setting.Page != page || !setting.Offered(extended)) continue;
             bool usable = setting.Usable?.Invoke(extended) ?? true;
             int current = setting.Get(extended);
             Words[]? values = setting.Values?.Invoke(extended);
@@ -414,7 +414,7 @@ internal static unsafe partial class Program
             case PanelAction.OpenPage:
                 OpenSettings();
                 return;
-            case PanelAction.Setting when known is { Extended: { } extended } && BudsSetting.Knows(extended):
+            case PanelAction.Setting when known is { Extended: { } extended } && BudsSetting.Knows(extended) && BudsSetting.ALL[id].Offered(extended):
                 foreach (SettingMessage message in MessagesFor(BudsSetting.ALL[id], extended, choice)) _watcher.SendSetting(message.Message, message.Payload);
                 break;
             case PanelAction.Find when known is not null:

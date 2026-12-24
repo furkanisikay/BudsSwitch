@@ -19,6 +19,12 @@ internal static class Preview
     public static readonly BudsStatus SAMPLE = new("Galaxy Buds2 Pro", 95, 24, true,
         BudsProperties.PLACE_IN_EAR, BudsProperties.PLACE_IN_EAR, NoiseControl.Ambient,
         new BudsSettings(Convert.FromHexString("0E045F18010011000003BF12020047014701000003660101001000020000110201000000" + new string('0', 24))));
+    /// <summary>The long status message a pair of Buds3 Pro sent on 12-24 from the open case, with the sample's levels and places.</summary>
+    public static readonly BudsStatus BUDS3_PRO_SAMPLE = SAMPLE with
+    {
+        Name = "Galaxy Buds3 Pro",
+        Settings = new BudsSettings(Convert.FromHexString("04085F180101110000" + "01FF22000055015501030004990004041000010000110200010000000000000000011400000001090200010000FF010200000100")),
+    };
 
     /// <summary>
     /// Usage: --render connected|nearby|switched|low|panel|off|tray [light|dark|contrast] [long] [one] [1x] [#RRGGBB] file.png [moment ...]
@@ -28,6 +34,7 @@ internal static class Preview
     /// "case" puts the right earbud into the case, "readonly" takes the noise row away, "fitted" gives the fit test a result.
     /// "asking" and "noanswer" are the states of a request for the earbuds, "hot" has the pointer on the nearby card's button.
     /// "history [full] [empty] [copied] [hot]" draws the history window from this PC's log.
+    /// "buds3pro" takes Buds3 Pro in place of Buds2 Pro.
     /// "settings" draws the settings window, see <see cref="RenderSettings"/>.
     /// </summary>
     public static int Render(string[] args)
@@ -58,7 +65,7 @@ internal static class Preview
             return 0;
         }
 
-        BudsStatus status = args.Contains("long") ? LONG_SAMPLE : SAMPLE;
+        BudsStatus status = args.Contains("long") ? LONG_SAMPLE : args.Contains("buds3pro") ? BUDS3_PRO_SAMPLE : SAMPLE;
         string[] moments = args[(fileIndex + 1)..];
         if (moments.Length == 0) moments = [""];
         float scale = args.Contains("1x") ? 1 : moments.Length == 1 ? 2 : 1.25f;

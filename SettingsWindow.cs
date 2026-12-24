@@ -122,14 +122,15 @@ internal sealed unsafe class SettingsWindow
             bool needsBoth = !BudsSetting.KeepsNoiseWithOneEarbud(extended)
                 && view.Status is { PlaceLeft: not null, PlaceRight: not null } and not { PlaceLeft: BudsProperties.PLACE_IN_EAR, PlaceRight: BudsProperties.PLACE_IN_EAR };
             for (int mode = 0; mode < 3; mode++)
-                controls.Add(new(Part.Noise, mode, CONTENT_X + mode * (tile + TILE_GAP), y, tile, TILE_HEIGHT, mode == (int)NoiseControl.Off || !needsBoth));
+                controls.Add(new(Part.Noise, mode, CONTENT_X + mode * (tile + TILE_GAP), y, tile, TILE_HEIGHT, mode == (int)NoiseControl.Off || !needsBoth
+                    || (mode == (int)NoiseControl.Ambient && BudsSetting.KeepsAmbientWithOneEarbud(extended))));
             y += TILE_HEIGHT + GROUP_GAP;
         }
         bool second = false;
         for (int i = 0; i < BudsSetting.ALL.Length; i++)
         {
             BudsSetting setting = BudsSetting.ALL[i];
-            if (setting.Page != view.Page) continue;
+            if (setting.Page != view.Page || !setting.Offered(extended)) continue;
             if (setting.StartsGroup) y += GROUP_GAP;
             // A row keeps the room for its second line also while it has nothing to say there.
             float height = setting.Hint.Turkish is null && setting.Needs.Turkish is null ? PLAIN_ROW : ROW;

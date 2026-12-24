@@ -108,7 +108,15 @@ Layout of the long status message (payload byte positions) for Buds2 Pro, status
 | 44 | Sharpen call sound |
 | 45 | Extra high ambient sound |
 
-Any other model, or a Buds2 Pro whose message is shorter, gets no settings: the window says the model's settings
+Buds3 Pro (colors 340 and 341, seen with revision 4) have the bytes the app reads for them in the same places, and three more:
+
+| Byte | Content |
+|---|---|
+| 10 | Also `0x40`, the swipe on the stem |
+| 46 | Pause media when an earbud is taken out. Only 0 was seen; the place is GalaxyBudsClient's |
+| 51 | Style of the lights: 1 steady, 2 blinking, 3 fading |
+
+Any other model, or a message that is shorter, gets no settings: the window says the model's settings
 are not known rather than guess.
 
 ### Settings
@@ -138,6 +146,27 @@ listened to; nearly all of it was done with the earbuds in their case.
 | Fit test | 157 (1 start, 0 end), result 158 | 1 byte; result is 2 bytes, left and right | Run twice from the window with the earbuds worn; results came after 5 and 4 seconds |
 
 Fit results: 0 loose, 1 good, 2 failed.
+
+### Settings of Buds3 Pro
+
+One white pair, on 12-24. "PC" means the app sent the message and the earbuds acknowledged it with the same bytes;
+"phone" means only the phone app changed the setting and the acknowledgement was read here.
+
+| Setting | Message | Payload | On the real earbuds |
+|---|---|---|---|
+| Ambient sound level | 132 | 1 byte, 0-4: five steps with the extra high ambient sound off | PC |
+| Detect conversations | 122 | 1 byte | PC, switched on |
+| Equalizer | 134 | 1 byte, 0-5 | PC |
+| Sound balance | 143 | 1 byte | Phone, only the middle (16) |
+| Ambient sound during calls | 139 | 1 byte | PC, on and off |
+| In-ear detection for calls | 110 | 1 byte, inverted | PC, on and off |
+| Pause when an earbud is out | 108 | 1 byte | Phone, on and off |
+| Pinches, swipe and lights | 144 | 10 bytes: the 7 of Buds2 Pro, swipe, style of the lights, 0 | PC for the media controls and the three styles, seen to work on the earbuds; phone for the two in calls |
+
+The phone app switches the three pinches and the swipe together, so the app does too.
+
+Noise control with one earbud (111) is acknowledged as well but is not offered: with it on and off alike, taking one
+earbud out turned noise cancelling into ambient sound and left ambient sound on (five times).
 
 ### Things the measurements showed
 
