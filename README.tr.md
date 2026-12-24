@@ -67,8 +67,8 @@ Kişisel bir proje; yalnız tek bir düzende kullanıldı ve ölçüldü:
 | Bilgisayar | Windows 11'li iki bilgisayar; çoğu, Realtek RTL8852AE Bluetooth kartı olanında |
 
 Başka hiçbir şeyle denenmedi. Uygulama kulaklığı eşleşmiş adındaki "Buds" sözcüğünden tanır; başka modelleri de
-görür, ama ayarlar yalnız durum mesajı Buds2 Pro düzenindeyse sunulur. Başka modellerden gelen bildirimlere
-açığım.
+görür, ama ayarlar yalnız durum mesajı Buds2 Pro ya da Buds3 Pro düzenindeyse sunulur. Buds3 Pro'da, başka bir
+Samsung telefonun yanındaki tek bir çiftte görülen ayarlar vardır. Başka modellerden gelen bildirimlere açığım.
 
 Her şey gerçek kulaklıkta doğrulanmadı. Hangi mesajın kulaklıkta değiştirilip geri geldiğinin görüldüğü, hangisinin
 yalnız sınamalarda koştuğu [docs/PROTOCOL.md](docs/PROTOCOL.md) dosyasında tek tek yazıyor (İngilizce).

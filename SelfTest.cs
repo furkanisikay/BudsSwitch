@@ -296,10 +296,30 @@ internal static class SelfTest
             && Sends(Named("Customize ambient sound").Set(real, 0)) == "130:000101020000" && Sends(Named("Volume by double tap on the edge").Set(real, 0)) == "149:00");
         Check("Patch_SettingsTriedOnTheEarbuds_IsWhatTheyShowedAfterwards",
             After(real, Named("Block touches").Set(real, 1))[10] == 0x3F && After(real, Named("Right touch and hold").Set(real, 2))[11] == 0x13);
-        Check("Set_EveryValueOfEverySetting_ReadsBackAsThatValue", BudsSetting.ALL.All(setting =>
+        BudsSetting[] offeredHere = [.. BudsSetting.ALL.Where(setting => setting.Offered(real))];
+        Check("Set_EveryValueOfEverySetting_ReadsBackAsThatValue", offeredHere.All(setting =>
             Enumerable.Range(0, setting.Values?.Invoke(real).Length ?? 2).All(value => setting.Get(After(real, setting.Set(real, value))) == value)));
-        Check("Set_EverySetting_SendsOnlyWhatMayBeSent", BudsSetting.ALL.All(setting =>
+        Check("Set_EverySetting_SendsOnlyWhatMayBeSent", offeredHere.All(setting =>
             Enumerable.Range(0, setting.Values?.Invoke(real).Length ?? 2).All(value => setting.Set(real, value).All(sent => SettingsChannel.MaySend(sent.Message, sent.Payload)))));
+        // The long status message a pair of Buds3 Pro sent on 12-24 from the open case: revision 4, white.
+        byte[] buds3Pro = Convert.FromHexString("04086061010133280001FF22000055015501030004990004041000010000110200010000000000000000011400000001090200010000FF010200000100");
+        BudsSetting[] offeredBuds3Pro = [.. BudsSetting.ALL.Where(setting => setting.Offered(buds3Pro))];
+        Check("Knows_Buds3Pro_FromTheRevisionThatWasSeen", BudsSetting.Knows(buds3Pro) && !BudsSetting.Knows([3, .. buds3Pro[1..]]) && !BudsSetting.Knows(buds3Pro[..51]));
+        Check("Offered_Buds3Pro_LeavesOutWhatWasNotSeenOnThem",
+            offeredBuds3Pro.Length == 11 && offeredBuds3Pro.Count(setting => !setting.Offered(real)) == 5
+            && offeredBuds3Pro.All(setting => setting != Named("Noise control with one earbud") && setting != Named("Extra high ambient sound") && setting != Named("Customize ambient sound")));
+        // The phone went through all five steps; the earbuds acknowledged 132 with 0 to 4 and the message above stands at 4.
+        Check("Get_Buds3ProStatus_ReadsEachValueAtItsPlace",
+            Named("Ambient sound level").Values!(buds3Pro).Length == 5 && Named("Ambient sound level").Get(buds3Pro) == 4
+            && Named("Equalizer").Get(buds3Pro) == 1 && Named("Sound balance").Get(buds3Pro) == 2);
+        Check("Set_EveryValueOfBuds3ProSettings_ReadsBackAndMayBeSent", offeredBuds3Pro.All(setting =>
+            Enumerable.Range(0, setting.Values?.Invoke(buds3Pro).Length ?? 2).All(value => setting.Get(After(buds3Pro, setting.Set(buds3Pro, value))) == value
+                && setting.Set(buds3Pro, value).All(sent => SettingsChannel.MaySend(sent.Message, sent.Payload)))));
+        // What the earbuds acknowledged on 12-24 while the phone app changed each of these.
+        Check("Set_StemOfBuds3Pro_SendsTheBytesThePhoneAppSent",
+            Sends(Named("Media controls").Set(buds3Pro, 0)) == "144:01000000010101000100" && Sends(Named("Pinch in calls").Set(buds3Pro, 0)) == "144:01010101010001010100"
+            && Sends(Named("Pinch and hold in calls").Set(buds3Pro, 0)) == "144:01010101010100010100" && Sends(Named("Earbud lights").Set(buds3Pro, 1)) == "144:01010101010101010200"
+            && Sends(Named("Earbud lights").Set(buds3Pro, 2)) == "144:01010101010101010300" && Sends(Named("Pause when an earbud is out").Set(buds3Pro, 1)) == "108:01");
         byte[] loud = [.. real];
         (loud[23], loud[45]) = (3, 1);
         Check("Set_ExtraHighAmbientOffAtItsOwnLevel_LowersTheLevelFirst",
@@ -352,6 +372,7 @@ internal static class SelfTest
         // The window is drawn by this app, so a screen reader needs every one of these in the menu.
         var inMenu = new HashSet<int>();
         var actionsInMenu = new HashSet<PanelAction>();
+        BudsStatus walked = Preview.SAMPLE;
         void Walk(PanelRow[] rows)
         {
             foreach (PanelRow row in rows)
@@ -359,19 +380,28 @@ internal static class SelfTest
                 actionsInMenu.Add(row.Action);
                 if (row.Action == PanelAction.Setting) inMenu.Add(row.Id);
                 else if (row.Action == PanelAction.OpenPage && row.Id >= BudsSetting.FIRST_VALUES_PAGE) inMenu.Add(row.Id - BudsSetting.FIRST_VALUES_PAGE);
-                else if (row.Action == PanelAction.OpenPage) Walk(Program.Rows(Preview.SAMPLE, autostart: false, row.Id));
+                else if (row.Action == PanelAction.OpenPage) Walk(Program.Rows(walked, autostart: false, row.Id));
             }
         }
+        IEnumerable<int> OfferedTo(BudsStatus status) => Enumerable.Range(0, BudsSetting.ALL.Length).Where(id => BudsSetting.ALL[id].Offered(status.Settings!.Confirmed!));
         Walk(offered);
+        bool wholeMenu = inMenu.Order().SequenceEqual(OfferedTo(walked)) && actionsInMenu.Contains(PanelAction.Find) && actionsInMenu.Contains(PanelAction.FitTest);
+        walked = Preview.BUDS3_PRO_SAMPLE;
+        inMenu.Clear();
+        actionsInMenu.Clear();
+        Walk(Program.Rows(walked, autostart: false));
         Check("Rows_KeyboardMenu_ReachesEverySettingTheSearchSoundAndTheFitTest",
-            inMenu.Count == BudsSetting.ALL.Length && actionsInMenu.Contains(PanelAction.Find) && actionsInMenu.Contains(PanelAction.FitTest));
+            wholeMenu && inMenu.Order().SequenceEqual(OfferedTo(walked)) && actionsInMenu.Contains(PanelAction.Find) && actionsInMenu.Contains(PanelAction.FitTest));
 
-        List<SettingsWindow.Control>[] pages = [.. Enumerable.Range(BudsSetting.PAGE_NOISE, SettingsWindow.PAGE_COUNT).Select(page => SettingsWindow.Lay(new SettingsView(Preview.SAMPLE, page)))];
+        List<SettingsWindow.Control>[] Pages(BudsStatus status) =>
+            [.. Enumerable.Range(BudsSetting.PAGE_NOISE, SettingsWindow.PAGE_COUNT).Select(page => SettingsWindow.Lay(new SettingsView(status, page)))];
+        List<SettingsWindow.Control>[] pages = [.. Pages(Preview.SAMPLE), .. Pages(Preview.BUDS3_PRO_SAMPLE)];
         Check("Lay_EveryPage_FitsTheWindowWithNothingOverlapping", pages.All(page =>
             page.All(at => at.X >= 0 && at.Y >= 0 && at.X + at.Width <= SettingsWindow.WIDTH && at.Y + at.Height <= SettingsWindow.HEIGHT)
             && page.All(one => page.All(other => one == other || one.X + one.Width <= other.X || other.X + other.Width <= one.X || one.Y + one.Height <= other.Y || other.Y + other.Height <= one.Y))));
         Check("Lay_EverySetting_IsOnOnePage",
-            pages.SelectMany(page => page).Where(at => at.Part == SettingsWindow.Part.Setting).Select(at => at.Id).Order().SequenceEqual(Enumerable.Range(0, BudsSetting.ALL.Length)));
+            new[] { Preview.SAMPLE, Preview.BUDS3_PRO_SAMPLE }.All(status => Pages(status).SelectMany(page => page)
+                .Where(at => at.Part == SettingsWindow.Part.Setting).Select(at => at.Id).Order().SequenceEqual(OfferedTo(status))));
         Check("Lay_SettingsNotKnown_LeavesOnlyThePages",
             SettingsWindow.Lay(new SettingsView(null, BudsSetting.PAGE_SOUND)).Count == SettingsWindow.PAGE_COUNT
             && SettingsWindow.Lay(new SettingsView(Preview.SAMPLE with { Settings = new BudsSettings(extended) }, BudsSetting.PAGE_SOUND)).Count == SettingsWindow.PAGE_COUNT);
@@ -381,6 +411,8 @@ internal static class SelfTest
         Check("Lay_OneEarbudOutOfTheEar_OffersOnlyOffUnlessTheEarbudsKeepNoiseWithOne",
             Modes(oneOut).SequenceEqual([true, false, false]) && Modes(keeps).All(enabled => enabled) && Modes(Preview.SAMPLE).All(enabled => enabled)
             && Modes(Preview.SAMPLE with { PlaceRight = null }).All(enabled => enabled));
+        Check("Lay_OneBuds3ProOutOfTheEar_StillOffersAmbient",
+            Modes(Preview.BUDS3_PRO_SAMPLE with { PlaceRight = BudsProperties.PLACE_OUT }).SequenceEqual([true, true, false]));
         using (var canvas = new Canvas(8, 8, 1))
         {
             var noise = new SettingsView(Preview.SAMPLE, BudsSetting.PAGE_NOISE);

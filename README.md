@@ -70,7 +70,8 @@ This is a personal project that has been used and measured on exactly one setup:
 | PC | Two with Windows 11; most of it on one with a Realtek RTL8852AE Bluetooth adapter |
 
 Nothing else has been tried. The app finds the earbuds by the word "Buds" in their paired name, so other models
-will be picked up, but settings are offered only when the status message has the Buds2 Pro layout.
+will be picked up, but settings are offered only when the status message has the Buds2 Pro layout or that of
+Buds3 Pro. Buds3 Pro get the settings that were seen on one pair of them, next to another Samsung phone.
 Reports from other models are welcome.
 
 Not everything was verified on the real earbuds. [docs/PROTOCOL.md](docs/PROTOCOL.md) lists, message by message,
