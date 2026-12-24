@@ -27,7 +27,7 @@ internal enum Look
 /// <param name="Hot">The pointer is on the card's button.</param>
 internal readonly record struct CardContent(
     CardKind Kind, string Title, string Subtitle, int? BatteryLeft, int? BatteryRight, Look Look, uint Accent,
-    TakeState Take = TakeState.Ready, bool Hot = false);
+    TakeState Take = TakeState.Ready, bool Hot = false, bool Stem = false);
 
 /// <summary>
 /// Draws the cards, the earbuds and the tray icon. A card has a part that never moves (surface,
@@ -104,8 +104,8 @@ internal static class Scene
 
     /// <summary>The pictures of the left and the right earbud that <see cref="DrawMoving"/> stamps onto the connected card.</summary>
     public static (Canvas Left, Canvas Right) BudPictures(float scale, in CardContent content) =>
-        (BudPicture(scale, content.Look, mirrored: false, IsAway(content.BatteryLeft, content.BatteryRight)),
-         BudPicture(scale, content.Look, mirrored: true, IsAway(content.BatteryRight, content.BatteryLeft)));
+        (BudPicture(scale, content.Look, mirrored: false, IsAway(content.BatteryLeft, content.BatteryRight), content.Stem),
+         BudPicture(scale, content.Look, mirrored: true, IsAway(content.BatteryRight, content.BatteryLeft), content.Stem));
 
     /// <summary>
     /// Whether an earbud is drawn as "not there": it reports no level while the other one does.
@@ -136,7 +136,7 @@ internal static class Scene
         bool warning = content.Kind == CardKind.LowBattery;
         uint tone = warning ? palette.Critical : content.Accent;
         canvas.FillCircle(x + 30, y + 30, 21, Fade(tone, palette.Tint));
-        DrawBud(canvas, x + 30, y + 31, 30, mirrored: false, palette, shadow: false);
+        DrawBud(canvas, x + 30, y + 31, 30, mirrored: false, palette, shadow: false, stem: content.Stem);
         float textWidth = CARD_WIDTH - 62 - 56;
         canvas.Text(content.Title, canvas.Font(14, semibold: true), x + 62, y + 9, textWidth, 22, palette.Text);
         canvas.Text(content.Subtitle, canvas.Font(13, semibold: false), x + 62, y + 30, textWidth, 20, palette.Secondary);
@@ -258,7 +258,8 @@ internal static class Scene
     /// One earbud, lit from the upper left, on a 100 x 100 grid; the right one is the left one mirrored.
     /// </summary>
     /// <param name="ghost">Draws only the outline's shape in a quiet color, for "not connected".</param>
-    public static void DrawBud(Canvas canvas, float centerX, float centerY, float size, bool mirrored, Palette palette, bool shadow = true, bool ghost = false)
+    /// <param name="stem">Draws the shape with a stem, see <see cref="HasStem"/>.</param>
+    public static void DrawBud(Canvas canvas, float centerX, float centerY, float size, bool mirrored, Palette palette, bool shadow = true, bool ghost = false, bool stem = false)
     {
         uint state = canvas.Save();
         canvas.Translate(centerX, centerY);
@@ -268,6 +269,14 @@ internal static class Scene
         {
             // Solid colors: see-through ones would show where the two shapes overlap.
             uint tip = Over(palette.Track, palette.SurfaceTop), body = Over(palette.Ghost, palette.SurfaceTop);
+            if (stem)
+            {
+                Tilted(canvas, 35, 40, 27, 31, -32, tip, tip);
+                canvas.FillRoundRect(58, 34, 15.5f, 59, 3, body, body);
+                Tilted(canvas, 56, 30, 47, 41, -42, body, body);
+                canvas.Restore(state);
+                return;
+            }
             Tilted(canvas, 73, 66, 36, 28, 32, tip, tip);
             Tilted(canvas, 46, 46, 62, 72, -18, body, body);
             canvas.Restore(state);
@@ -275,6 +284,26 @@ internal static class Scene
         }
         if (shadow && palette.ShadowStrength > 0)
             canvas.FillEllipse(14, 82, 70, 16, 0.5f, 0.5f, Fade(0xFF000000, palette.ShadowStrength * 0.8f), 0, soft: true);
+        if (stem)
+        {
+            // Seen from the side that faces out: the tip points away from the other earbud, a seam parts it from the head.
+            Tilted(canvas, 35, 40, 27, 31, -32, palette.BudLight, palette.BudShade);
+            Tilted(canvas, 54.4f, 31.2f, 47, 41, -42, palette.TipDark, palette.TipDark);
+            // The flat stem with its two faces, the head over its upper end, and the strip of light that runs down both.
+            canvas.FillRoundRect(58, 34, 15.5f, 59, 3, palette.BudLight, palette.BudShade);
+            if (palette.Gloss > 0) canvas.FillRoundRect(58, 34, 9, 59, 3, palette.FaceLight, palette.FaceShade);
+            Tilted(canvas, 56, 30, 47, 41, -42, palette.BudLight, palette.BudShade);
+            if (palette.Gloss > 0) Tilted(canvas, 48, 19, 24, 12, -35, Fade(0xFFFFFFFF, palette.Gloss), 0x00FFFFFF, soft: true);
+            canvas.FillRoundRect(65.4f, 28, 3.4f, 62, 1.7f, palette.Strip, palette.Strip);
+            // The microphone's grille.
+            uint grille = canvas.Save();
+            canvas.Translate(72, 21.5f);
+            canvas.Rotate(20);
+            canvas.FillRoundRect(-2.6f, -4.2f, 5.2f, 8.4f, 1.2f, palette.Strip, palette.Strip);
+            canvas.Restore(grille);
+            canvas.Restore(state);
+            return;
+        }
         // The silicone tip that goes into the ear, with its opening.
         Tilted(canvas, 73, 66, 36, 28, 32, palette.TipLight, palette.TipDark);
         Tilted(canvas, 81, 71, 12, 10, 32, palette.TipDark, palette.TipDark);
@@ -286,6 +315,13 @@ internal static class Scene
         canvas.FillEllipse(57, 19.5f, 5, 5, palette.TipDark);
         canvas.Restore(state);
     }
+
+    /// <summary>
+    /// Whether the earbuds with this name have a stem: Buds3 and Buds4 of every kind do. The name is the
+    /// only thing known about earbuds that are not connected; a pair renamed to something else keeps the round shape.
+    /// </summary>
+    public static bool HasStem(string? name) => name is not null
+        && (name.Contains("Buds3", StringComparison.OrdinalIgnoreCase) || name.Contains("Buds4", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The charging case, closed and seen from the front, in the earbuds' own colors.</summary>
     /// <param name="charging">Lights the case's lamp.</param>
@@ -385,12 +421,12 @@ internal static class Scene
         return result;
     }
 
-    private static Canvas BudPicture(float scale, Look look, bool mirrored, bool away)
+    private static Canvas BudPicture(float scale, Look look, bool mirrored, bool away, bool stem)
     {
         float room = BUD_SIZE * BUD_ROOM;
         int side = (int)MathF.Ceiling(room * scale);
         var picture = new Canvas(side, side, scale);
-        DrawBud(picture, room / 2, room / 2, BUD_SIZE, mirrored, Palette.For(look), ghost: away);
+        DrawBud(picture, room / 2, room / 2, BUD_SIZE, mirrored, Palette.For(look), ghost: away, stem: stem);
         return picture;
     }
 
@@ -435,6 +471,9 @@ internal readonly record struct Palette(
     uint BudLight, uint BudShade, uint FaceLight, uint FaceShade, uint TipLight, uint TipDark,
     uint Good, uint Low, uint Critical, float ShadowStrength, float Stage, float Tint, float Gloss)
 {
+    /// <summary>The dark strip and the grille on earbuds with a stem.</summary>
+    public uint Strip => Gloss > 0 ? 0xFF15161A : SurfaceTop;
+
     public static Palette For(Look look) => look switch
     {
         // Graphite earbuds on the light surface, porcelain ones on the dark surface: each stands out on its own ground.

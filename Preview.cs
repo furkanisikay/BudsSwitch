@@ -24,7 +24,7 @@ internal static class Preview
     /// Usage: --render connected|nearby|switched|low|panel|off|tray [light|dark|contrast] [long] [one] [1x] [#RRGGBB] file.png [moment ...]
     /// A moment is the milliseconds since the card appeared; several moments give one picture with
     /// a frame for each. For the panel a moment is the row the pointer is on. "long" takes a long
-    /// name and low levels, "one" only the left earbud, "1x" the size of a screen at 100 %, "#RRGGBB" an accent color.
+    /// name and low levels, "one" only the left earbud, "stem" the shape of Buds3 and Buds4, "1x" the size of a screen at 100 %, "#RRGGBB" an accent color.
     /// "case" puts the right earbud into the case, "readonly" takes the noise row away, "fitted" gives the fit test a result.
     /// "asking" and "noanswer" are the states of a request for the earbuds, "hot" has the pointer on the nearby card's button.
     /// "history [full] [empty] [copied] [hot]" draws the history window from this PC's log.
@@ -66,6 +66,7 @@ internal static class Preview
         CardKind kind = args.Contains("connected") ? CardKind.Connected : args.Contains("low") ? CardKind.LowBattery
             : args.Contains("nearby") ? CardKind.Nearby : CardKind.Switched;
         if (kind == CardKind.LowBattery && !args.Contains("long")) status = status with { BatteryRight = 9 };
+        if (args.Contains("stem")) status = status with { Name = "Galaxy Buds3 Pro" };
         if (args.Contains("one")) status = status with { BatteryRight = null };
         if (args.Contains("case")) status = status with { PlaceRight = BudsProperties.PLACE_IN_OPEN_CASE, Noise = NoiseControl.Off, Settings = status.Settings! with { CaseBattery = 80, ChargingRight = true, ChargingCase = true } };
         if (args.Contains("docked"))
@@ -97,7 +98,7 @@ internal static class Preview
         // Nothing is known about earbuds that are only near: the nearby card has no levels.
         if (kind == CardKind.Nearby) status = new BudsStatus(status.Name, null, null, null);
         var content = new CardContent(kind, Texts.CardTitle(kind, status), kind == CardKind.Nearby ? Texts.NearbyLine(take) : Texts.CardLine(kind, status),
-            status.BatteryLeft, status.BatteryRight, look, accent, take, Hot: kind == CardKind.Nearby && args.Contains("hot"));
+            status.BatteryLeft, status.BatteryRight, look, accent, take, Hot: kind == CardKind.Nearby && args.Contains("hot"), Stem: Scene.HasStem(status.Name));
         var buds = Scene.BudPictures(scale, content);
         for (int i = 0; i < moments.Length; i++)
         {

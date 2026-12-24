@@ -266,7 +266,7 @@ internal sealed unsafe class Panel
                 float budX = center + (side == 0 ? -offset : offset);
                 int? level = side == 0 ? status.BatteryLeft : status.BatteryRight, place = side == 0 ? status.PlaceLeft : status.PlaceRight;
                 bool away = Scene.IsAway(level, side == 0 ? status.BatteryRight : status.BatteryLeft) || BudsProperties.IsInCase(place);
-                Scene.DrawBud(canvas, budX, y + BUD_Y, BUD_SIZE, mirrored: side == 1, palette, ghost: away);
+                Scene.DrawBud(canvas, budX, y + BUD_Y, BUD_SIZE, mirrored: side == 1, palette, ghost: away, stem: Scene.HasStem(status.Name));
                 bool charging = status.Settings is { } known && (side == 0 ? known.ChargingLeft : known.ChargingRight);
                 // On the earbud's outer, lower edge, where it does not cover the touch surface.
                 if (charging) Scene.DrawChargingBadge(canvas, budX + (side == 0 ? -1 : 1) * BUD_SIZE * 0.3f, y + BUD_Y + BUD_SIZE * 0.3f, palette);

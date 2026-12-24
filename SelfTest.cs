@@ -496,6 +496,8 @@ internal static class SelfTest
         var low = new BudsStatus("x", 80, 9, true);
         Check("CardLine_ConnectedWithLowSide_SaysSo", Texts.CardLine(CardKind.Connected, low) != Texts.Connected);
         Check("CardLine_ConnectedWithGoodLevels_IsPlain", Texts.CardLine(CardKind.Connected, low with { BatteryRight = 15 }) == Texts.Connected);
+        Check("HasStem_OnlyTheNamesOfModelsWithOne",
+            Scene.HasStem("Ayşe'nin Buds3 Pro kulaklığı") && Scene.HasStem("Galaxy Buds4") && !Scene.HasStem("Galaxy Buds2 Pro") && !Scene.HasStem("Galaxy Buds FE") && !Scene.HasStem(null));
         var offer = new CardContent(CardKind.Nearby, "x", Texts.CardLine(CardKind.Nearby, low), null, null, Look.Dark, 0xFF4C8DFF);
         Check("MovingMs_NearbyCardWhileAsking_NeverRests",
             float.IsPositiveInfinity(Scene.MovingMs(offer with { Take = TakeState.Asking })) && float.IsFinite(Scene.MovingMs(offer)));
