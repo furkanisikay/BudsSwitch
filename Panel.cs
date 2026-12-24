@@ -276,7 +276,9 @@ internal sealed unsafe class Panel
             }
             if (!noiseBelow)
                 // An Apple headset that is read on its own channel has exact levels and nothing to say here.
-                canvas.Text(status is { Model: not 0, Settings: null or { Heard: true } } ? Texts.HeardLine(status.Settings is not null) : Texts.Noise(status.Noise), caption,
+                // Where nothing listens there is no broadcast to wait for, and the line stays empty.
+                canvas.Text(status is { Model: not 0, Settings: null or { Heard: true } } ? PodsEar.CanListen ? Texts.HeardLine(status.Settings is not null) : ""
+                    : Texts.Noise(status.Noise), caption,
                     x + 20, y + HEADER_HEIGHT - 28, WIDTH - 40, 18, palette.Secondary, Canvas.ALIGN_CENTER);
         }
     }

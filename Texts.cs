@@ -41,9 +41,13 @@ internal static class Texts
     public static string[] NoiseNames => _turkish ? NOISE_NAMES_TR : NOISE_NAMES_EN;
     private static readonly string[] NOISE_NAMES_TR = ["Kapalı", "Ortam sesi", "Gürültü engelleme"];
     private static readonly string[] NOISE_NAMES_EN = ["Off", "Ambient sound", "Noise cancelling"];
-    /// <summary>The listening modes of an Apple headset in Apple's own words, in the order of <see cref="NoiseControl"/>; the last one only for a model that has it.</summary>
+    /// <summary>
+    /// The listening modes of an Apple headset, in the order of <see cref="NoiseControl"/>; the last one only for a
+    /// model that has it. The words are those of Apple's AirPods guide ("Kapalı", "Şeffaf Mod", "Aktif Gürültü
+    /// Engelleme", "Uyarlanabilir" in the Turkish one, read on 12-24), in this app's lower case.
+    /// </summary>
     public static string[] PodsNoiseNames(bool adaptive) => (_turkish ? PODS_NOISE_NAMES_TR : PODS_NOISE_NAMES_EN)[..(adaptive ? 4 : 3)];
-    // Four of them share one row of the panel: the third is the short form of "Gürültü engelleme".
+    // Four of them share one row of the panel: the third is cut down to its last word.
     private static readonly string[] PODS_NOISE_NAMES_TR = ["Kapalı", "Şeffaf mod", "Engelleme", "Uyarlanabilir"];
     private static readonly string[] PODS_NOISE_NAMES_EN = ["Off", "Transparency", "Noise cancelling", "Adaptive"];
     public static string Charging => _turkish ? "Şarj oluyor" : "Charging";

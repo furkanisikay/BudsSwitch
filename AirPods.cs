@@ -142,6 +142,20 @@ internal sealed class PodsEar
     }
 #endif
 
+    /// <summary>
+    /// Whether this program can hear advertisements at all: on Windows, and in a check that plays the air.
+    /// Without it nothing is offered that hangs on hearing: no card, no asking over, no stretches.
+    /// </summary>
+    // ponytail: the Linux program has no ear yet; a BlueZ scan that calls Hear is what is missing.
+    public static bool CanListen =>
+#if WINDOWS
+        true;
+#elif DEBUG
+        CheckListen is not null;
+#else
+        false;
+#endif
+
     /// <summary>What a headset that is away says, as the bits of <see cref="AWAY"/>.</summary>
     internal static nint Said(AirPodsAdvert advert, int signal) => AWAY | (advert.InEarLeft || advert.InEarRight ? IN_EAR : 0)
         | (advert.LidOpen == true ? LID_OPEN : 0) | (advert.Connection == 0 ? FREE : 0) | (signal >= NEAR_SIGNAL_DBM ? NEAR : 0)
@@ -279,7 +293,6 @@ internal sealed class PodsEar
             _failed = true;
         }
 #else
-        // ponytail: nothing listens on Linux and macOS yet; a BlueZ scan that calls Hear is what is missing.
         Expect(model);
         Volatile.Write(ref _away, away);
 #endif

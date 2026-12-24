@@ -375,8 +375,11 @@ internal sealed unsafe class BudsWatcher
     private (ulong Address, ushort Model)? ApplePair() =>
         _apple.FirstOrDefault(pair => _candidates.ContainsKey(pair.Key)) is { Key: not 0 } pair ? (pair.Key, pair.Value) : null;
 
-    /// <summary>Whether an Apple headset is paired, which is when <see cref="PodsAuto"/> means something.</summary>
+    /// <summary>Whether an Apple headset is paired.</summary>
     public bool HasPods => ApplePair() is not null;
+
+    /// <summary>Whether <see cref="PodsAuto"/> means something: an Apple headset is paired, and this program can hear what it broadcasts.</summary>
+    public bool CanAskPods => HasPods && PodsEar.CanListen;
 
     /// <summary>
     /// Whether a paired Apple headset is asked over without a card when it is put into an ear close by
@@ -681,6 +684,7 @@ internal sealed unsafe class BudsWatcher
     /// <summary>Begins a stretch of listening for the connected Apple headset; <see cref="PODS_TIMER"/> ends it.</summary>
     private void ListenForPods(Session session)
     {
+        if (!PodsEar.CanListen) return;
         _podsStretch = true;
         _pods.Listen(session.Model);
         SetTimer(_window, PODS_TIMER, PODS_LISTEN_MS, 0);
@@ -745,8 +749,11 @@ internal sealed unsafe class BudsWatcher
         {
             bool open = session.Channel;
             (session.Channel, session.Opening) = (false, false);
+            if (!open) return;
+            // What the channel said is no longer kept up to date, and its noise row would ask into nothing.
+            SetStatus(new BudsStatus(session.Name, null, null, null) { Model = session.Model });
             // The headset is still connected, or its link would have ended the session: it is heard again.
-            if (open && !_podsStretch) ListenForPods(session);
+            if (!_podsStretch) ListenForPods(session);
         }
         else if (Volatile.Read(ref session.Reported) is { } status)
         {
@@ -931,7 +938,7 @@ internal sealed unsafe class BudsWatcher
             // A request for it is answered, and the next one need not wait for that request's time to run out.
             KillTimer(_window, TAKE_TIMER);
             _take = TakeState.Ready;
-            Log.Write($"{session.Name}: connected, an Apple headset (product {model:X4}); listening for what it broadcasts");
+            Log.Write($"{session.Name}: connected, an Apple headset (product {model:X4}){(PodsEar.CanListen ? "; listening for what it broadcasts" : "")}");
             // What it said a moment ago, while it was away, is shown until it is heard again.
             long now = Environment.TickCount64;
             BudsStatus? carried = _pods.Last(now, PODS_CARRY_MS)?.ToStatus(session.Name);

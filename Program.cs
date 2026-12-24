@@ -281,7 +281,7 @@ internal static unsafe partial class Program
 
     /// <summary>The panel's rows in their current state.</summary>
     private static PanelRow[] Rows() => Rows(_watcher?.Status, IsAutostartEnabled(), take: _watcher?.Take ?? TakeState.Unavailable,
-        podsAuto: _watcher?.HasPods == true ? BudsWatcher.PodsAuto : null);
+        podsAuto: _watcher?.CanAskPods == true ? BudsWatcher.PodsAuto : null);
 
     /// <summary>What a click on a setting's row sends: a switch turns over, a list takes the value picked.</summary>
     private static SettingMessage[] MessagesFor(BudsSetting setting, byte[] extended, int choice) =>
@@ -470,7 +470,7 @@ internal static unsafe partial class Program
                 break;
             case PanelAction.PodsAuto:
                 BudsWatcher.PodsAuto = !BudsWatcher.PodsAuto;
-                _watcher.WatchMedia(BudsWatcher.PodsAuto && _watcher.HasPods);
+                _watcher.WatchMedia(BudsWatcher.PodsAuto && _watcher.CanAskPods);
                 Log.Write($"asking AirPods over when they are worn: {(BudsWatcher.PodsAuto ? "on" : "off")}");
                 break;
             case PanelAction.Language:
