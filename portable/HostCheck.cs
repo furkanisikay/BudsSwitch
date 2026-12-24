@@ -43,6 +43,27 @@ internal static unsafe partial class Program
             Console.WriteLine($"l2cap: the kernel's answer to opening channel {Aap.PSM:X4}: {(channel is null ? $"error {answer}" : "open")}");
             return 0;
         }
+        // With "media" alone, on Linux: watches the media players of the session bus while checks/fake-player.py
+        // plays, pauses, plays and leaves without a word. Meant for a private bus.
+        if (args.Contains("media"))
+        {
+            var told = new List<bool>();
+            using Mpris? players = Mpris.Start(playing =>
+            {
+                lock (told) told.Add(playing);
+            });
+            for (long until = Environment.TickCount64 + 15_000; players is not null && Environment.TickCount64 < until; Thread.Sleep(50))
+                lock (told)
+                    if (told.Count >= 4) break;
+            bool asExpected;
+            lock (told)
+            {
+                Console.WriteLine($"media: told {string.Join(", ", told.Select(playing => playing ? "plays" : "silent"))}");
+                asExpected = told.SequenceEqual([true, false, true, false]);
+            }
+            Console.WriteLine($"{(asExpected ? "ok  " : "FAIL")} Mpris_PlayerPlaysPausesPlaysAndVanishes_IsToldEachTime");
+            return asExpected ? 0 : 1;
+        }
         FakePods? pods = args.Contains("pods") ? new FakePods() : null;
         if (pods is not null)
         {
@@ -311,7 +332,8 @@ internal static unsafe partial class Program
                 Console.WriteLine($"macOS Bluetooth library: {(step == 0 ? "every step passed" : $"step {step} failed")}");
                 Check("MacBluetooth_WhatTheSystemDelivers_ReachesTheReader", step == 0);
             }
-            if (args.Contains("bluetooth")) Earbuds();
+            if (args.Contains("bluetooth") && args.Contains("airpods")) PodsThroughBluez();
+            else if (args.Contains("bluetooth")) Earbuds();
             if (pods is not null) Pods(pods);
             _tray.Dispose();
         }
@@ -472,6 +494,33 @@ internal static unsafe partial class Program
             Check("Watcher_AirPods_GetOnlyTheFourMessages", !air.Unexpected);
             Check("Watcher_AirPods_NoChannelIsAskedFor", !air.ChannelAsked);
             BudsWatcher.PodsAuto = false;
+            _watcher.Stop();
+        }
+
+        // With "bluetooth airpods": the watcher against checks/fake-bluez.py started with "pods", which has a
+        // pair of AirPods paired and plays what they broadcast whenever it is asked to look for devices. It
+        // shows the Linux program's own side of knowing, hearing and connecting them. Their channel is not
+        // played: the kernel refuses it on a machine without a radio, and the pair is then only heard.
+        void PodsThroughBluez()
+        {
+            bool Until(Func<bool> reached)
+            {
+                for (long until = Environment.TickCount64 + 20_000; Environment.TickCount64 < until && !reached();) DwmFlush();
+                return reached();
+            }
+
+            var events = new List<(BudsEvent Reason, BudsStatus Pair)>();
+            _watcher!.Notify += (reason, pair) => events.Add((reason, pair));
+            _watcher.StatusChanged += () => _tray!.Update(_watcher.Status);
+            BudsWatcher.PodsAuto = false;
+            _watcher.Start();
+            Check("Watcher_AirPodsPairedInBluez_AreKnownByTheirMakerAndCanBeHeard", _watcher is { Status: null, HasPods: true, CanAskPods: true, Take: TakeState.Ready });
+            Check("Watcher_AirPodsHeardThroughBluez_AreOfferedOnACard",
+                Until(() => events.Count == 1) && events[0] is (BudsEvent.Nearby, { Name: "Deniz's AirPods Pro", Model: 0x200E }));
+            _watcher.TakeOffered();
+            Check("Watcher_AirPodsConnectedThroughBluez_ShowsWhatIsHeardOfThem", Until(() => _watcher.Status is { Name: "Deniz's AirPods Pro", Model: 0x200E,
+                BatteryLeft: 70, BatteryRight: 80, PlaceLeft: BudsProperties.PLACE_IN_EAR, Settings: { Heard: true, CaseBattery: 60, ChargingRight: true } }));
+            Check("Watcher_AirPodsConnectedThroughBluez_AnnouncesTheConnection", events.Select(told => told.Reason).SequenceEqual([BudsEvent.Nearby, BudsEvent.Connected]));
             _watcher.Stop();
         }
 

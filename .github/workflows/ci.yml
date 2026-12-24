@@ -118,6 +118,33 @@ jobs:
           grep -qx "smep FC0B00014304030400000B021EAFCC" "$RUNNER_TEMP/fake-earbuds.txt"
           grep -qx "smep FC0600014400029B97CC" "$RUNNER_TEMP/fake-earbuds.txt"
 
+      # A pair of AirPods in the same stand-in: known by the maker BlueZ keeps for them, heard while BlueZ
+      # looks for devices, offered on a card, connected, and heard again. Their own channel is the kernel's
+      # to open and is refused here, so this is the Linux program with AirPods it can only hear.
+      - name: Hear and connect stand-in AirPods through a stand-in BlueZ
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- bash -c '
+            export DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS
+            python3 portable/checks/fake-bluez.py "$RUNNER_TEMP/fake-airpods.txt" pods &
+            sleep 2
+            dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/with-airpods-bluez" bluetooth airpods'
+          cat "$RUNNER_TEMP/fake-airpods.txt"
+          grep -qx "bluez discovery filter DuplicateData=1 Transport=le" "$RUNNER_TEMP/fake-airpods.txt"
+          grep -qx "bluez discovery started" "$RUNNER_TEMP/fake-airpods.txt"
+          grep -qx "bluez discovery stopped" "$RUNNER_TEMP/fake-airpods.txt"
+          grep -qx "bluez connect asked" "$RUNNER_TEMP/fake-airpods.txt"
+
+      # Whether this computer plays media, which decides if AirPods are asked over by themselves: told by
+      # a stand-in player on a private bus that plays, pauses, plays and then leaves without a word.
+      - name: Watch a stand-in media player
+        if: runner.os == 'Linux'
+        run: |
+          dbus-run-session -- bash -c '
+            python3 portable/checks/fake-player.py &
+            sleep 1
+            dotnet "$APP" --hostcheck "$RUNNER_TEMP/pictures/media" media'
+
       # The same earbuds played inside the program (portable/FakeEarbuds.cs). On macOS that is the only way:
       # its Bluetooth is a framework the app calls, with no bus for a stand-in to answer on. It shows the
       # watcher and what hangs on it there, and nothing of macOS's own Bluetooth (portable/MacBluetooth.cs).

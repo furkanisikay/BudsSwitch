@@ -7,6 +7,12 @@ and, when the app asks BlueZ to connect a profile, hands the app one end of a so
 the earbuds on the other end. Everything the app writes is appended to the file given as the first
 argument, one line per write: "<channel> <hex>".
 
+With "pods" as the second argument the paired device is a pair of AirPods Pro instead, known by the
+maker and product in its Modalias, for "--hostcheck <folder> bluetooth airpods". Then the adapter also
+takes the calls that have BlueZ look for devices, and each time it starts looking a device nobody
+paired broadcasts what AirPods do: out of the case and connected to nothing while the pair is away,
+their levels once it is connected. No channel is played: an AirPods channel is the kernel's to open.
+
 The frames follow docs/PROTOCOL.md. The addresses are the made-up ones of the self-test: this PC
 ends in 11 AA. Nothing here was captured from real earbuds.
 
@@ -29,6 +35,15 @@ ADAPTER_PATH = "/org/bluez/hci0"
 DEVICE_PATH = ADAPTER_PATH + "/dev_AA_BB_CC_00_22_BB"
 SET_FLAG = bytes.fromhex("FC0B0001430403040000")
 LINK_DELAY_MS, DROP_DELAY_MS, LIFETIME_MS = 300, 2500, 60000
+PODS_PATH = ADAPTER_PATH + "/dev_A1_B2_C3_D4_E5_F6"
+# The address a pair broadcasts from is a random one that is not the paired device's.
+AIR_PATH = ADAPTER_PATH + "/dev_5A_10_20_30_40_50"
+AIR_DELAY_MS = 300
+APPLE = 0x004C
+# What AirPods Pro broadcast, as portable/FakePods.cs has it: in the open case and connected to
+# nothing; then left 70% in an ear, right 80% charging in the case, the case at 60%.
+OPENED = bytes.fromhex("0719010E201587F6510000").ljust(27, b"\0")
+OWN = bytes.fromhex("0719010E203387A6030004").ljust(27, b"\0")
 
 
 def crc16(data):
@@ -66,8 +81,65 @@ class Root(dbus.service.Object):
     def GetManagedObjects(self):
         return {
             dbus.ObjectPath(ADAPTER_PATH): {"org.bluez.Adapter1": {"Address": "00:1A:7D:DA:11:AA", "Powered": True}},
-            dbus.ObjectPath(DEVICE_PATH): {"org.bluez.Device1": self.fake.device.properties()},
+            dbus.ObjectPath(self.fake.device.path): {"org.bluez.Device1": self.fake.device.properties()},
         }
+
+    @dbus.service.signal(OM, signature="oa{sa{sv}}")
+    def InterfacesAdded(self, path, interfaces):
+        pass
+
+
+class Adapter(dbus.service.Object):
+    """The calls that have BlueZ look for devices; each start lets the air be heard once."""
+
+    def __init__(self, bus, fake):
+        super().__init__(bus, ADAPTER_PATH)
+        self.fake, self.looking = fake, False
+
+    @dbus.service.method("org.bluez.Adapter1", in_signature="a{sv}")
+    def SetDiscoveryFilter(self, options):
+        self.fake.note("bluez", "discovery filter %s" % " ".join("%s=%s" % (key, options[key]) for key in sorted(options)))
+
+    @dbus.service.method("org.bluez.Adapter1")
+    def StartDiscovery(self):
+        if self.looking:
+            raise dbus.exceptions.DBusException("already looking", name="org.bluez.Error.InProgress")
+        self.looking = True
+        self.fake.note("bluez", "discovery started")
+        GLib.timeout_add(AIR_DELAY_MS, self.fake.air.say)
+
+    @dbus.service.method("org.bluez.Adapter1")
+    def StopDiscovery(self):
+        if not self.looking:
+            raise dbus.exceptions.DBusException("not looking", name="org.bluez.Error.Failed")
+        self.looking = False
+        self.fake.note("bluez", "discovery stopped")
+
+
+class Air(dbus.service.Object):
+    """A device nobody paired, heard only while BlueZ looks: what the AirPods broadcast."""
+
+    def __init__(self, bus, fake):
+        super().__init__(bus, AIR_PATH)
+        self.fake, self.known = fake, False
+
+    @dbus.service.signal(PROPS, signature="sa{sv}as")
+    def PropertiesChanged(self, interface, changed, invalidated):
+        pass
+
+    def say(self):
+        if not self.fake.adapter.looking:
+            return False
+        frame = OWN if self.fake.device.connected else OPENED
+        heard = {"RSSI": dbus.Int16(-48),
+                 "ManufacturerData": dbus.Dictionary({dbus.UInt16(APPLE): dbus.Array(frame, signature="y", variant_level=1)}, signature="qv")}
+        if self.known:
+            self.PropertiesChanged("org.bluez.Device1", heard, [])
+        else:
+            # The first time BlueZ hears an address it tells of a new device, with what it broadcasts.
+            self.known = True
+            self.fake.root.InterfacesAdded(dbus.ObjectPath(AIR_PATH), {"org.bluez.Device1": dict(heard, Address="5A:10:20:30:40:50", Paired=False, Connected=False)})
+        return False
 
 
 class Manager(dbus.service.Object):
@@ -84,11 +156,16 @@ class Manager(dbus.service.Object):
 
 
 class Device(dbus.service.Object):
-    def __init__(self, bus, fake):
-        super().__init__(bus, DEVICE_PATH)
-        self.bus, self.fake, self.connected, self.sockets = bus, fake, False, {}
+    def __init__(self, bus, fake, pods):
+        self.path = PODS_PATH if pods else DEVICE_PATH
+        super().__init__(bus, self.path)
+        self.bus, self.fake, self.pods, self.connected, self.sockets = bus, fake, pods, False, {}
 
     def properties(self):
+        if self.pods:
+            # Named after an owner, as AirPods are; what tells them is the maker and product BlueZ keeps.
+            return {"Address": "A1:B2:C3:D4:E5:F6", "Name": "Deniz's AirPods Pro", "Alias": "Deniz's AirPods Pro",
+                    "Modalias": "bluetooth:v004Cp200Ed0C68", "Paired": True, "Connected": dbus.Boolean(self.connected)}
         return {"Address": "AA:BB:CC:00:22:BB", "Name": "Galaxy Buds2 Pro", "Alias": "Galaxy Buds2 Pro",
                 "Paired": True, "Connected": dbus.Boolean(self.connected)}
 
@@ -124,7 +201,7 @@ class Device(dbus.service.Object):
         sender, path = self.fake.profiles[uuid]
         # Called with its signature spelled out, as BlueZ does: the app's profile object answers no introspection.
         self.bus.call_async(sender, path, "org.bluez.Profile1", "NewConnection", "oha{sv}",
-                            (dbus.ObjectPath(DEVICE_PATH), dbus.types.UnixFd(theirs.fileno()), dbus.Dictionary({}, signature="sv")),
+                            (dbus.ObjectPath(self.path), dbus.types.UnixFd(theirs.fileno()), dbus.Dictionary({}, signature="sv")),
                             lambda: None, lambda error: self.fake.note("bluez", "profile refused: %s" % error))
         theirs.close()
         if channel == "smep":
@@ -150,13 +227,15 @@ class Device(dbus.service.Object):
 
 
 class Fake:
-    def __init__(self, out):
+    def __init__(self, out, pods):
         self.out, self.profiles = out, {}
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         bus = dbus.SystemBus()
         self.name = dbus.service.BusName("org.bluez", bus, do_not_queue=True)
-        self.device = Device(bus, self)
+        self.device = Device(bus, self, pods)
         self.root, self.manager = Root(bus, self), Manager(bus, self)
+        if pods:
+            self.adapter, self.air = Adapter(bus, self), Air(bus, self)
 
     def note(self, channel, text):
         with open(self.out, "a", encoding="ascii") as log:
@@ -166,7 +245,7 @@ class Fake:
 if __name__ == "__main__":
     if "DBUS_SYSTEM_BUS_ADDRESS" not in os.environ:
         sys.exit("fake-bluez.py: set DBUS_SYSTEM_BUS_ADDRESS to a private bus; this must never take a real system's org.bluez")
-    Fake(sys.argv[1])
+    Fake(sys.argv[1], "pods" in sys.argv[2:])
     loop = GLib.MainLoop()
     GLib.timeout_add(LIFETIME_MS, loop.quit)
     loop.run()

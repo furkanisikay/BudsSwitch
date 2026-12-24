@@ -327,9 +327,23 @@ number in its Device ID record, and its Linux program not at all; on Linux that 
 `/etc/bluetooth/main.conf`, which changes what the computer tells every device, and LibrePods' Linux notes
 say AirPods may then drop the connection.
 
-When the channel does not open, the session goes on as on Windows, heard only; the Linux program does not
-listen for the advertisement yet, so then it shows the name alone. The channel is tried again at the next
-resync, three times a connection at most.
+When the channel does not open, the session goes on as on Windows, heard only. When it closes while the
+headset stays connected, what it said is taken down at once and the headset is heard again. The channel is
+tried again at the next resync, three times a connection at most. While it is open nothing listens.
+
+**Listening on Linux.** BlueZ has a passive listener for a pattern (`AdvertisementMonitor1`), which is what
+Windows gives this app, but its documentation marks it experimental and a system as installed does not
+offer it. What every BlueZ offers is looking for devices: `Adapter1.SetDiscoveryFilter` with `Transport`
+`le` and `DuplicateData`, then `StartDiscovery`. BlueZ then tells of each advertisement as a change of the
+sender's `ManufacturerData` and `RSSI` (doc/org.bluez.Adapter.rst), and `Bluez.ListenForApple` passes on
+what stands under Apple's number. It is an active scan that the whole system takes part in, so for a
+headset that is away it runs 4 seconds out of every 15; a stretch for a connected headset runs until the
+watcher ends it. Neither time was measured. Everything after the frame is read is the Windows program's
+code, unchanged.
+
+**This computer's media on Linux.** `Mpris.cs` reads `PlaybackStatus` of the players on the session bus
+(MPRIS 2.2): asked once of each player that is there, then told by their `PropertiesChanged`, and a player
+whose bus name loses its owner counts as silent.
 
 **Which device.** BlueZ keeps the maker and product a device gave as its `Modalias`,
 `bluetooth:v004Cp200Ed...` (doc/org.bluez.Device.rst); `PodsEar.ReadModalias` reads it. Windows names the keys of a paired device's services after the maker and product it gave,
@@ -422,6 +436,14 @@ They disagree on levels 11 to 14 (full, or unknown); BudsSwitch shows nothing fo
   for is taken, which models name a mode at all, whether Beats have the channel, and what BlueZ writes as the
   `Modalias` of AirPods. It ran against a stand-in inside the program (`portable/FakePods.cs`) that answers
   after the same notes the reader was written from, so it shows the app's side and nothing of a headset.
+- Listening and media on Linux. What ran, on 12-24 under WSL on a private bus: against
+  `portable/checks/fake-bluez.py pods` the program knew the pair by its `Modalias`, set the filter, started
+  and stopped the looking, read the frame from `ManufacturerData`, showed the card, connected, was refused
+  the channel by the kernel (error 113) and showed what it heard; against `portable/checks/fake-player.py`
+  it was told of a player that played, paused, played and vanished. What did not: whether a real BlueZ
+  reports the frame AirPods broadcast that way and on every advertisement, how it treats a sender whose
+  address keeps changing, what four seconds of looking out of fifteen cost the radio and how often they
+  miss a pair, how looking sits with sound that plays over another Bluetooth device, and any real player.
 
 - Which of three devices the earbuds drop when a PC asks for them while the phone has the sound.
 - A request for earbuds that are off, in the closed case or out of range.

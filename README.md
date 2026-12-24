@@ -173,6 +173,10 @@ On Linux the app knows Apple's headsets from the maker and product numbers the s
 for each paired device. While one is connected it holds the headset's own channel and logs the battery levels,
 where each earbud is and the listening mode. Every other message of the headset, the one with its serial
 numbers and those with the addresses of your other devices among them, is logged by its kind and length only.
+While paired AirPods are away, the app has the system look for Bluetooth devices in short stretches and reads
+what Apple devices broadcast, as on Windows; the system's own list of devices nearby fills while it looks.
+With "Connect AirPods when worn" on, the app is told by the desktop's media players when one starts or stops
+playing; it learns that one plays, not what.
 
 ## Code signing policy
 
@@ -289,14 +293,21 @@ without root. When paired AirPods connect, the Linux program opens it and shows 
   It changes when the AirPods report the new mode, so a mode they refuse leaves the row as it was.
 
 It sends four messages and no others: a greeting, what the computer can do, the request to be told of changes,
-and the mode you click. If the channel does not open or closes, nothing is shown of the AirPods but their name
-until they connect again or the panel is opened, which tries the channel once more, up to three times.
+and the mode you click. If the channel does not open or closes, the AirPods are heard as on Windows, with
+levels in steps of 10% and no noise row; opening the panel tries the channel once more, up to three times.
 
-Not there yet on Linux:
+**Connecting** follows the same rules as on Windows, above: the card, "Connect AirPods when worn", and this
+PC's media. Two things differ:
 
-- **The card, "Connect AirPods when worn" and this PC's media.** They need the broadcast, which the Linux
-  program does not listen for. AirPods connect when you pick them in the system's Bluetooth settings or with
-  "Bring earbuds to this PC".
+- **Listening costs more.** Linux offers a program one way to hear a broadcast that works on a system as
+  installed: having the system look for Bluetooth devices, which is an active scan. So while paired AirPods
+  are away the Linux program listens for four seconds out of every fifteen, and a pair that turns up is
+  noticed up to eleven seconds later. While their channel is open it does not listen at all.
+- **"Media" is what players report to the desktop** (MPRIS, the interface behind the media keys). A browser
+  or player that does not report there is not noticed.
+
+Not on Linux either:
+
 - **Moving between your devices by themselves, as between an iPhone and a Mac.** AirPods do that only with a
   host that shows Apple's maker number. On Linux that is a line in the system's Bluetooth configuration that
   changes what the computer tells every device; [LibrePods](https://github.com/librepods-org/librepods), where

@@ -38,6 +38,17 @@ internal interface IBluetooth
     }
 
     private const int EOPNOTSUPP = 95;
+
+    /// <summary>Whether the system can listen for advertisements for this program.</summary>
+    bool CanListen => false;
+
+    /// <summary>
+    /// Begins to listen for what Apple's devices broadcast, or ends it with null. Each advertisement comes
+    /// on a thread of the system's: the sender's address, its signal in dBm, the data after the maker's number.
+    /// </summary>
+    /// <param name="steady">Until it is ended. Otherwise in short stretches with pauses between them, for listening that goes on for hours.</param>
+    /// <returns>Whether the system was asked.</returns>
+    bool ListenForApple(Action<ulong, int, byte[]>? heard, bool steady = false) => false;
 }
 
 /// <summary>An open serial channel; one thread reads while another may send or close.</summary>
@@ -100,6 +111,18 @@ internal static unsafe partial class Native
 
     /// <summary>The paired Apple headsets with their product numbers, as the system's Bluetooth knows them.</summary>
     internal static Dictionary<ulong, ushort> AppleHeadsets() => Bluetooth()?.AppleHeadsets() ?? [];
+
+    /// <summary>Whether the system's Bluetooth, once something has started it, can listen for advertisements. Asking does not start it.</summary>
+    internal static bool CanHearApple
+    {
+        get
+        {
+            lock (_bluetoothGate) return _bluetooth?.CanListen ?? false;
+        }
+    }
+
+    /// <summary>Has the system listen for what Apple's devices broadcast, or stop with null; see <see cref="IBluetooth.ListenForApple"/>.</summary>
+    internal static bool ListenForApple(Action<ulong, int, byte[]>? heard, bool steady = false) => Bluetooth()?.ListenForApple(heard, steady) ?? false;
 
     /// <summary>Tells the window what Windows tells it with a Bluetooth HCI event: a link came up or went down.</summary>
     private static void OnLink(ulong address, bool connected) => Dispatcher.UIThread.Post(() =>

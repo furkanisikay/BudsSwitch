@@ -17,8 +17,10 @@ text of its release on GitHub.
 - **AirPods on Linux, experimental.** Linux lets a program open the channel AirPods keep for their own
   devices, so there the panel shows exact battery levels of both earbuds and of the case, where each earbud
   is, and the noise control: Off, Transparency, Noise cancelling, and Adaptive on the models that have it.
-  Four messages go to the AirPods and no others. The card and "Connect AirPods when worn" are not on Linux
-  yet, and AirPods do not move between your devices by themselves. Never tried with real AirPods either.
+  Four messages go to the AirPods and no others. The card, "Connect AirPods when worn" and bringing them
+  over for this PC's media work as on Windows; to hear AirPods that are away, the Linux program has the
+  system look for Bluetooth devices four seconds out of every fifteen. AirPods do not move between your
+  devices by themselves. Never tried with real AirPods either.
 
 ## 1.2.0 (2026-12-15)
 

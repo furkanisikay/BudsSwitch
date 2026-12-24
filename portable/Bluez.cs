@@ -32,7 +32,18 @@ internal sealed partial class Bluez : IBluetooth
         public bool Paired, Connected;
         /// <summary>The product number of one of Apple's headsets, from the device's Modalias; 0 for anything else.</summary>
         public ushort AppleHeadset;
+        /// <summary>How loud the device was last heard while BlueZ was looking for devices, in dBm.</summary>
+        public short Signal = short.MinValue;
     }
+
+    private const ushort APPLE = 0x004C;
+    // Looking for devices is an active scan the whole system takes part in, so while it goes on for hours it
+    // runs this long and then rests this long. Neither time was measured with AirPods.
+    private const int LISTEN_MS = 4000, PAUSE_MS = 11_000;
+
+    private Action<ulong, int, byte[]>? _heard;
+    private bool _steady, _discovering;
+    private Timer? _turn;
 
     /// <summary>sockaddr_l2 of the kernel's include/net/bluetooth/l2cap.h; the address has its lowest byte first.</summary>
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -178,6 +189,102 @@ internal sealed partial class Bluez : IBluetooth
         }
         error = 0;
         return new Channel(new SafeFileHandle(fd, ownsHandle: true));
+    }
+
+    public bool CanListen => _connection is not null;
+
+    /// <summary>
+    /// Has BlueZ look for Bluetooth LE devices and report every advertisement (Adapter1.SetDiscoveryFilter
+    /// with DuplicateData, then StartDiscovery): what a device broadcasts then shows as its ManufacturerData.
+    /// </summary>
+    // ponytail: an active scan. BlueZ's AdvertisementMonitor1 listens passively for a pattern, as Windows
+    // does for this app, but is marked experimental and off on a system as installed; use it once it is not.
+    public bool ListenForApple(Action<ulong, int, byte[]>? heard, bool steady)
+    {
+        if (_connection is null) return false;
+        lock (_gate)
+        {
+            (_heard, _steady) = (heard, steady);
+            _turn?.Dispose();
+            _turn = heard is null || steady ? null : new Timer(_ => Turn(), null, LISTEN_MS, Timeout.Infinite);
+        }
+        Discover(heard is not null);
+        return true;
+    }
+
+    /// <summary>Ends a stretch of looking, or begins the next one.</summary>
+    private void Turn()
+    {
+        bool look;
+        lock (_gate)
+        {
+            if (_heard is null || _steady || _turn is null) return;
+            look = !_discovering;
+            _turn.Change(look ? LISTEN_MS : PAUSE_MS, Timeout.Infinite);
+        }
+        Discover(look);
+    }
+
+    private void Discover(bool look)
+    {
+        DBusConnection? connection = _connection;
+        string? adapter;
+        lock (_gate)
+        {
+            if (_discovering == look) return;
+            _discovering = look;
+            adapter = _adapters.FirstOrDefault(known => known.Value.Powered).Key;
+        }
+        if (connection is null || adapter is null) return;
+        // One after the other: a stop that overtook the start before it would leave BlueZ looking.
+        lock (_asking) _asked = _asked.ContinueWith(_ => Ask(connection, adapter, look), TaskScheduler.Default).Unwrap();
+    }
+
+    private readonly Lock _asking = new();
+    private Task _asked = Task.CompletedTask;
+
+    private static async Task Ask(DBusConnection connection, string adapter, bool look)
+    {
+        try
+        {
+            if (look)
+            {
+                MessageBuffer filter;
+                using (MessageWriter writer = connection.GetMessageWriter())
+                {
+                    writer.WriteMethodCallHeader(SERVICE, adapter, ADAPTER, "SetDiscoveryFilter", "a{sv}");
+                    ArrayStart options = writer.WriteDictionaryStart();
+                    writer.WriteDictionaryEntryStart();
+                    writer.WriteString("Transport");
+                    writer.WriteVariant(VariantValue.String("le"));
+                    writer.WriteDictionaryEntryStart();
+                    writer.WriteString("DuplicateData");
+                    writer.WriteVariant(VariantValue.Bool(true));
+                    writer.WriteDictionaryEnd(options);
+                    filter = writer.CreateMessage();
+                }
+                await connection.CallMethodAsync(filter).ConfigureAwait(false);
+            }
+            await Call(connection, adapter, ADAPTER, look ? "StartDiscovery" : "StopDiscovery", null).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is DBusExceptionBase or IOException or InvalidOperationException)
+        {
+            // The error's name says what BlueZ refused; it holds nothing of a device.
+            Log.Write($"{Log.DIAGNOSTIC}BlueZ did not {(look ? "start" : "stop")} looking for devices: {(ex as DBusErrorReplyException)?.ErrorName ?? ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>What a device broadcasts under Apple's number, from its ManufacturerData (a dictionary of maker numbers to bytes); null when there is none.</summary>
+    private static byte[]? AppleData(VariantValue made)
+    {
+        if (made.Type != VariantValueType.Dictionary) return null;
+        for (int i = 0; i < made.Count; i++)
+        {
+            (VariantValue maker, VariantValue data) = made.GetDictionaryEntry(i);
+            if (data.Type == VariantValueType.Variant) data = data.GetVariantValue();
+            if (maker.Type == VariantValueType.UInt16 && maker.GetUInt16() == APPLE && data.Type == VariantValueType.Array) return data.GetArray<byte>();
+        }
+        return null;
     }
 
     public bool Connect(string deviceName)
@@ -344,8 +451,11 @@ internal sealed partial class Bluez : IBluetooth
     {
         (ulong Address, bool Connected)? link = null;
         bool? radio = null;
+        (ulong Sender, int Signal, byte[] Data)? said = null;
+        Action<ulong, int, byte[]>? heard;
         lock (_gate)
         {
+            heard = _heard;
             if (interfaces.TryGetValue(ADAPTER, out var adapter))
             {
                 bool before = _adapters.Values.Any(known => known.Powered);
@@ -367,8 +477,13 @@ internal sealed partial class Bluez : IBluetooth
                 if (properties.TryGetValue("Connected", out VariantValue connected) && connected.Type == VariantValueType.Bool) device.Connected = connected.GetBool();
                 if (properties.TryGetValue("Modalias", out VariantValue modalias) && modalias.Type == VariantValueType.String) device.AppleHeadset = PodsEar.ReadModalias(modalias.GetString()) ?? 0;
                 if (device.Connected != before) link = (device.Address, device.Connected);
+                // While BlueZ looks for devices, each advertisement comes as a change of these two.
+                if (properties.TryGetValue("RSSI", out VariantValue signal) && signal.Type == VariantValueType.Int16) device.Signal = signal.GetInt16();
+                if (heard is not null && properties.TryGetValue("ManufacturerData", out VariantValue made) && AppleData(made) is { } data)
+                    said = (device.Address, device.Signal, data);
             }
         }
+        if (said is var (sender, loud, bytes)) heard!(sender, loud, bytes);
         if (!tell) return;
         if (radio is bool present) _radioChanged?.Invoke(present);
         if (link is var (linkAddress, linkConnected)) _linkChanged?.Invoke(linkAddress, linkConnected);

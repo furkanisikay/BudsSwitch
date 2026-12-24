@@ -171,6 +171,10 @@ Linux'ta uygulama Apple'ın kulaklıklarını, sistemin Bluetooth hizmetinin eş
 ve ürün numarasından tanır. Kulaklık bağlıyken onun kendi kanalını açık tutar. Pil düzeylerini, her kulaklığın
 nerede olduğunu ve dinleme modunu günlüğe yazar. Kulaklığın başka her mesajının yalnız türü ve uzunluğu yazılır.
 Seri numaralarını taşıyan mesaj ve öteki cihazlarının adreslerini taşıyan mesajlar da bunlara dahildir.
+Eşleşmiş AirPods bağlı değilken uygulama, sisteme kısa aralıklarla Bluetooth cihazı aratır ve Apple cihazlarının
+yayınını Windows'taki gibi okur. Sistem ararken yakındaki cihazların kendi listesi de dolar. "AirPods takılınca
+bağla" açıkken masaüstündeki medya oynatıcıları, biri çalmaya başladığında ya da durduğunda uygulamaya haber
+verir. Uygulama bir şeyin çaldığını öğrenir, ne çaldığını öğrenmez.
 
 ## Kod imzalama politikası (Code signing policy)
 
@@ -291,14 +295,22 @@ gösterir:
   modu bildirdiğinde değişir. AirPods'un kabul etmediği bir mod satırı olduğu gibi bırakır.
 
 Program dört mesaj gönderir, başka mesaj göndermez: selamlama, bilgisayarın neler yapabildiği, değişikliklerin
-bildirilmesi isteği ve tıkladığın mod. Kanal açılmazsa ya da kapanırsa AirPods'un yalnız adı görünür. Kanal,
-AirPods yeniden bağlandığında ya da pano açıldığında bir kez daha denenir, en çok üç kez.
+bildirilmesi isteği ve tıkladığın mod. Kanal açılmazsa ya da kapanırsa AirPods Windows'taki gibi yayınından
+okunur: düzeyler %10 adımlarla görünür, gürültü satırı görünmez. Pano açıldığında kanal bir kez daha denenir, en
+çok üç kez.
 
-Linux'ta henüz olmayanlar:
+**Bağlanma** yukarıda Windows için yazılan kurallarla çalışır: kart, "AirPods takılınca bağla" ve bu
+bilgisayarın medyası. İki fark var:
 
-- **Kart, "AirPods takılınca bağla" ve bu bilgisayarın medyası.** Bunlar yayını gerektirir, Linux programı
-  yayını dinlemiyor. AirPods'u sistemin Bluetooth ayarlarından ya da "Kulaklığı bu bilgisayara al" ile
-  bağlarsın.
+- **Dinlemenin bedeli daha yüksek.** Linux'ta bir programın yayını duyması için, kurulduğu hâliyle her sistemde
+  çalışan tek yol sisteme Bluetooth cihazı aratmaktır. Bu etkin bir taramadır. Bu yüzden eşleşmiş AirPods bağlı
+  değilken Linux programı her on beş saniyenin dört saniyesinde dinler ve ortaya çıkan kulaklığı en çok on bir
+  saniye gecikmeyle fark eder. Kulaklığın kanalı açıkken hiç dinlemez.
+- **"Medya", oynatıcıların masaüstüne bildirdiğidir** (MPRIS, medya tuşlarının arkasındaki arayüz). Oraya
+  bildirmeyen bir tarayıcı ya da oynatıcı fark edilmez.
+
+Linux'ta da olmayan:
+
 - **Cihazların arasında kendiliğinden geçiş (iPhone ile Mac arasındaki gibi).** AirPods bunu yalnız Apple'ın
   üretici numarasını gösteren bir cihazla yapar. Linux'ta bu, sistemin Bluetooth ayar dosyasına eklenen bir
   satırdır ve bilgisayarın her cihaza söylediğini değiştirir. Bunu bulan

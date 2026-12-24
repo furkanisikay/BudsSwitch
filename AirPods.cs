@@ -143,17 +143,17 @@ internal sealed class PodsEar
 #endif
 
     /// <summary>
-    /// Whether this program can hear advertisements at all: on Windows, and in a check that plays the air.
-    /// Without it nothing is offered that hangs on hearing: no card, no asking over, no stretches.
+    /// Whether this program can hear advertisements at all: on Windows, on Linux once BlueZ is reached, and
+    /// in a check that plays the air; not on macOS. Without it nothing is offered that hangs on hearing:
+    /// no card, no asking over, no stretches.
     /// </summary>
-    // ponytail: the Linux program has no ear yet; a BlueZ scan that calls Hear is what is missing.
     public static bool CanListen =>
 #if WINDOWS
         true;
 #elif DEBUG
-        CheckListen is not null;
+        CheckListen is not null || CanHearApple;
 #else
-        false;
+        CanHearApple;
 #endif
 
     /// <summary>What a headset that is away says, as the bits of <see cref="AWAY"/>.</summary>
@@ -293,17 +293,34 @@ internal sealed class PodsEar
             _failed = true;
         }
 #else
+        if (_listening) return;
         Expect(model);
         Volatile.Write(ref _away, away);
+        // For a headset that is away the listening goes on for hours, so the system does it in stretches.
+        _listening = ListenForApple(OnApple, steady: !away);
 #endif
     }
+
+#if !WINDOWS
+    private bool _listening;
+
+    // On a thread of the system's Bluetooth.
+    private void OnApple(ulong sender, int signal, byte[] data)
+    {
+        if (AirPodsAdvert.Read(data) is { } advert) Hear(advert, sender, signal, Environment.TickCount64);
+    }
+#endif
 
     public void Stop()
     {
 #if DEBUG && !WINDOWS
         _checkListening = false;
 #endif
-#if WINDOWS
+#if !WINDOWS
+        if (!_listening) return;
+        _listening = false;
+        ListenForApple(null);
+#else
         if (_watcher is not { } watcher) return;
         _watcher = null;
         watcher.Received -= OnReceived;
@@ -392,14 +409,18 @@ internal sealed class PcMedia(nint window)
     private int _playing;
 
     public bool Playing => Volatile.Read(ref _playing) == 1;
-#elif DEBUG
+#else
+    // On Linux the players themselves tell (see Mpris); macOS has nobody to ask, and nothing plays for this program there.
+    private Mpris? _players;
+    private int _playing;
+#if DEBUG
     /// <summary>What a check of the Linux and macOS program says is playing, in place of a system's answer.</summary>
     internal static bool CheckPlaying;
 
-    public bool Playing => CheckPlaying;
+    public bool Playing => CheckPlaying || Volatile.Read(ref _playing) == 1;
 #else
-    // ponytail: nothing tells the Linux and macOS program what plays; MPRIS on Linux when it listens for AirPods at all.
-    public bool Playing => false;
+    public bool Playing => Volatile.Read(ref _playing) == 1;
+#endif
 #endif
 
     /// <summary>Begins to watch; does nothing when it already does. Windows may take a moment to answer, and nothing waits for it.</summary>
@@ -428,7 +449,11 @@ internal sealed class PcMedia(nint window)
             }
         });
 #else
-        _ = window;
+        _players ??= Mpris.Start(playing =>
+        {
+            Volatile.Write(ref _playing, playing ? 1 : 0);
+            PostMessageW(window, MSG_PLAYING, playing ? 1 : 0, 0);
+        });
 #endif
     }
 
@@ -445,6 +470,10 @@ internal sealed class PcMedia(nint window)
             if (_manager is { } manager) manager.SessionsChanged -= OnSessionsChanged;
             _manager = null;
         }
+        Volatile.Write(ref _playing, 0);
+#else
+        _players?.Dispose();
+        _players = null;
         Volatile.Write(ref _playing, 0);
 #endif
     }

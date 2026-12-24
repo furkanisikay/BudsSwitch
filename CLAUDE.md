@@ -56,8 +56,11 @@ dotnet run -c Debug -- --render nearby dark english out.png                # a p
   numbers and other devices' addresses (`Aap.Describe`).
   While the headset is away the watcher listens all the time and offers it on the Connect card, or asks it over
   by itself when `BudsWatcher.PodsAuto` is on; only a headset that says it is connected to nothing is touched.
-  With that switch on, `PcMedia` (Windows' media controls, events only) says when this PC plays, and a pair
-  that is worn nearby and not in use elsewhere is asked over (`BringForMedia`).
+  With that switch on, `PcMedia` (Windows' media controls, or `portable/Mpris.cs` on Linux; events only) says
+  when this PC plays, and a pair that is worn nearby and not in use elsewhere is asked over (`BringForMedia`).
+  The Linux program hears through BlueZ's device discovery in short stretches (`Bluez.ListenForApple`);
+  `PodsEar.CanListen` is false where nothing can hear (macOS), and everything that hangs on hearing asks it.
+  `portable/checks/fake-bluez.py pods` and `fake-player.py` play BlueZ with AirPods and a media player.
   `portable/FakePods.cs` plays a pair, the air around it and its channel for `--hostcheck <folder> pods`.
   The Windows program sends them nothing: their channel (L2CAP) cannot be opened from a Windows program. None of
   it has met real AirPods: keep "AirPods" in `docs/PROTOCOL.md` and the README's section honest about that,
