@@ -25,7 +25,7 @@ internal static class Preview
     /// A moment is the milliseconds since the card appeared; several moments give one picture with
     /// a frame for each. For the panel a moment is the row the pointer is on. "long" takes a long
     /// name and low levels, "one" only the left earbud, "1x" the size of a screen at 100 %, "#RRGGBB" an accent color.
-    /// "case" puts the right earbud into the case, "readonly" takes the noise row away, "fitted" gives the fit test a result.
+    /// "adaptive" has the adaptive noise control on, "case" puts the right earbud into the case, "readonly" takes the noise row away, "fitted" gives the fit test a result.
     /// "asking" and "noanswer" are the states of a request for the earbuds, "hot" has the pointer on the nearby card's button.
     /// "history [full] [empty] [copied] [hot]" draws the history window from this PC's log.
     /// "settings" draws the settings window, see <see cref="RenderSettings"/>.
@@ -67,6 +67,7 @@ internal static class Preview
             : args.Contains("nearby") ? CardKind.Nearby : CardKind.Switched;
         if (kind == CardKind.LowBattery && !args.Contains("long")) status = status with { BatteryRight = 9 };
         if (args.Contains("one")) status = status with { BatteryRight = null };
+        if (args.Contains("adaptive")) status = status with { Noise = NoiseControl.Adaptive };
         if (args.Contains("case")) status = status with { PlaceRight = BudsProperties.PLACE_IN_OPEN_CASE, Noise = NoiseControl.Off, Settings = status.Settings! with { CaseBattery = 80, ChargingRight = true, ChargingCase = true } };
         if (args.Contains("docked"))
             status = status with

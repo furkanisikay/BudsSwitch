@@ -60,6 +60,7 @@ The earbuds send their state as property notifications (type `45`). Seen so far:
 | `020D` ambient sound | 0, 1 | The earbuds set it to 0 themselves when one earbud leaves the ear |
 | `020E` touch lock | 1 | 1 while "block touches" was off on the phone. One observation, not used |
 | `021F` connected devices | 1, 2 | Logged only |
+| `022F` adaptive noise control | 0, 1 | Seen on one pair of Buds3 Pro on 12-24: 1 with `020C` and `020D` at 0 when adaptive was picked on the phone, which the earbuds acknowledged as noise control 3; 0 in the other three modes. One round through the modes |
 
 Noise control cannot be changed on this channel: one write of `020C`/`020D` in the form the earbuds report them
 went unanswered and changed nothing.

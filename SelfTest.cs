@@ -231,6 +231,14 @@ internal static class SelfTest
         Check("ReadProperties_CapturedFrame_SaysBothEarbudsAreWorn", worn is { PlaceLeft: BudsProperties.PLACE_IN_EAR, PlaceRight: BudsProperties.PLACE_IN_EAR, Noise: null });
         Check("Set_AmbientOn_IsAmbient", Smep.ReadProperties(Smep.Frame(0x45, [0x0C, 0x02, 0x01, 0, 0x0D, 0x02, 0x01, 1]), worn) && worn.Noise == NoiseControl.Ambient);
         Check("Set_AmbientOff_IsOff", Smep.ReadProperties(Smep.Frame(0x45, [0x0C, 0x02, 0x01, 0, 0x0D, 0x02, 0x01, 0]), worn) && worn.Noise == NoiseControl.Off);
+        // The frames Buds3 Pro sent on 12-24 as the phone went from off to adaptive and on to noise cancelling; 022F is the third value.
+        var third = new BudsProperties();
+        byte[] ThreeNoises(byte cancelling, byte ambient, byte adaptive) => Smep.Frame(0x45, [0x0C, 0x02, 0x01, cancelling, 0x0D, 0x02, 0x01, ambient, 0x2F, 0x02, 0x01, adaptive]);
+        Check("Set_AdaptiveOnThenCancelling_IsEachInTurn",
+            Smep.ReadProperties(ThreeNoises(0, 0, 0), third) && third.Noise == NoiseControl.Off
+            && Smep.ReadProperties(ThreeNoises(0, 0, 1), third) && third.Noise == NoiseControl.Adaptive
+            && BudsWatcher.Unpack("x", BudsWatcher.Pack(third, null, 0)).Noise == NoiseControl.Adaptive
+            && Smep.ReadProperties(ThreeNoises(1, 0, 0), third) && third.Noise == NoiseControl.NoiseCancelling);
         Check("Pack_ThenUnpack_GivesTheWindowTheSameValues",
             BudsWatcher.Unpack("x", BudsWatcher.Pack(worn, true, 3)) == new BudsStatus("x", 77, 77, true, 1, 1, NoiseControl.Off)
             && BudsWatcher.Unpack("x", BudsWatcher.Pack(new BudsProperties(), null, 0)) == new BudsStatus("x", null, null, null));
@@ -268,6 +276,8 @@ internal static class SelfTest
         Check("Rows_NoiseCanBeSet_OffersItFirstWithTheReportedMode",
             offered[0] is { Action: PanelAction.Noise, ChoicesOnly: true, Selected: (int)NoiseControl.Ambient } && offered.Length == plainRows.Length + 2
             && plainRows.All(row => row.Action != PanelAction.Noise) && Program.Rows(null, autostart: false).All(row => row.Action != PanelAction.Noise));
+        Check("Rows_AdaptiveNoiseControl_IsNamedOnlyWhileItIsOn",
+            Program.Rows(Preview.SAMPLE with { Noise = NoiseControl.Adaptive }, autostart: false)[0] is { Choices.Length: 4, Selected: 3 } && offered[0].Choices!.Length == 3);
         Check("Rows_StatusOfAnUnknownLayout_OffersNoSettingsPage",
             offered[1] is { Action: PanelAction.OpenPage, Id: BudsSetting.PAGE_EARBUDS }
             && Program.Rows(Preview.SAMPLE with { Settings = new BudsSettings(extended) }, autostart: false).All(row => row.Action != PanelAction.OpenPage));
@@ -383,6 +393,8 @@ internal static class SelfTest
             && Modes(Preview.SAMPLE with { PlaceRight = null }).All(enabled => enabled));
         using (var canvas = new Canvas(8, 8, 1))
         {
+            Check("ChoicePlaces_FourNoiseModes_FitThePanel",
+                Panel.ChoicePlaces(canvas, Texts.FourNoiseNames).Sum(place => place.Width) <= Panel.WIDTH - 32);
             var noise = new SettingsView(Preview.SAMPLE, BudsSetting.PAGE_NOISE);
             SettingsWindow.Control Found(SettingsView view, Func<SettingsWindow.Control, bool> which) => SettingsWindow.Lay(view).First(which);
             SettingsWindow.Control Of(SettingsView view, string label) => Found(view, at => at.Part == SettingsWindow.Part.Setting && BudsSetting.ALL[at.Id] == Named(label));

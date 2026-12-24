@@ -328,7 +328,9 @@ internal static unsafe partial class Program
             take switch { TakeState.Asking => Texts.Connecting, TakeState.NoAnswer => Texts.TakeAgain, _ => Texts.TakeEarbuds }, Enabled: take != TakeState.Asking)],
         // Offered only while the earbuds take the request. It belongs to them, so the app's own rows start a new group.
         .. status is { Settings: not null }
-            ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Choices: Texts.NoiseNames, Selected: (int?)status.Noise ?? -1)] : [],
+            ? (PanelRow[])[new(PanelAction.Noise, "", Texts.NoiseTitle, Selected: (int?)status.Noise ?? -1,
+                // Adaptive is there only while it is on: which models have it is not in what the earbuds report.
+                Choices: status.Noise == NoiseControl.Adaptive ? Texts.FourNoiseNames : Texts.NoiseNames)] : [],
         .. BudsSetting.Knows(status?.Settings?.Extended)
             ? (PanelRow[])[new(PanelAction.OpenPage, EARBUD_SETTINGS_GLYPH, Texts.EarbudSettings, Id: BudsSetting.PAGE_EARBUDS)] : [],
         new(PanelAction.History, "", Texts.History, StartsGroup: status is { Settings: not null } || take != TakeState.Unavailable),
